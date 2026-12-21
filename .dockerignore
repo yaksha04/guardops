@@ -7,3 +7,5 @@ evals/reports/*.sqlite
 evals/reports/*.sqlite-*
 *.log
 .env
+dashboard/node_modules
+dashboard/dist

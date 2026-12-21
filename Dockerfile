@@ -1,3 +1,10 @@
+FROM node:20-alpine AS ui
+WORKDIR /ui
+COPY dashboard/package.json dashboard/package-lock.json* ./
+RUN npm install
+COPY dashboard/ .
+RUN npm run build
+
 FROM python:3.11-slim
 
 WORKDIR /srv
@@ -7,6 +14,7 @@ COPY app ./app
 COPY mcp_servers ./mcp_servers
 COPY policy ./policy
 COPY AGENTS.md .
+COPY --from=ui /ui/dist ./dashboard/dist
 
 ENV FIXTURE_MODE=true \
     OPA_URL=http://opa:8181 \

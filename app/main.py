@@ -7,16 +7,18 @@ from dataclasses import replace
 from pathlib import Path
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from app.api import register_api
 from app.auth import COOKIE, csrf_ok, new_session, passwords_match, read_session
 from app.config import ROOT, load_settings
 from app.fixtures.samples import SAMPLES
 from app.memory.incident_rag import IncidentMemory
 from app.opa_client import OpaClient
-from app.pipeline import open_draft_pr, run_triage, triage_from_sample
+from app.pipeline import build_triage_request, open_draft_pr, run_triage
 from app.telemetry import TelemetryStore
 from mcp_servers.github_readonly.tools import GitHubTools
 
@@ -51,7 +53,19 @@ def create_app() -> FastAPI:
         yield
 
     app = FastAPI(title="GuardOps", lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
+    dashboard_dist = ROOT / "dashboard" / "dist"
+    assets = dashboard_dist / "assets"
+    if assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(assets)), name="dashboard-assets")
+    register_api(app)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -71,8 +85,11 @@ def create_app() -> FastAPI:
             }
         )
 
-    @app.get("/", response_class=HTMLResponse)
+    @app.get("/")
     def root(request: Request):
+        index = dashboard_dist / "index.html"
+        if index.is_file():
+            return FileResponse(index)
         session = _session(request)
         if session is None:
             return RedirectResponse("/login", status_code=303)
@@ -141,8 +158,18 @@ def create_app() -> FastAPI:
         if not csrf_ok(session, csrf):
             return _page(request, session, triage=None, error="CSRF token did not match.", status_code=400)
         try:
-            payload = _build_request(
-                sample_id, logs, branch, workflow, commit_sha, commit_message, requirements_txt, dockerfile, manifest
+            payload = build_triage_request(
+                {
+                    "sample_id": sample_id,
+                    "logs": logs,
+                    "branch": branch,
+                    "workflow": workflow,
+                    "commit_sha": commit_sha,
+                    "commit_message": commit_message,
+                    "requirements_txt": requirements_txt,
+                    "dockerfile": dockerfile,
+                    "manifest": manifest,
+                }
             )
             triage = run_triage(**payload, human_approved=False, **_services(request))
         except ValueError as exc:
@@ -180,49 +207,6 @@ def _services(request: Request) -> dict:
         "memory": request.app.state.memory,
         "owner": request.app.state.settings.github_owner,
         "repo": request.app.state.settings.github_repo,
-    }
-
-
-def _build_request(
-    sample_id: str,
-    logs: str,
-    branch: str,
-    workflow: str,
-    commit_sha: str,
-    commit_message: str,
-    requirements_txt: str,
-    dockerfile: str,
-    manifest: str,
-) -> dict:
-    sample = triage_from_sample(sample_id) if sample_id else None
-    if sample is not None:
-        return {
-            "logs": sample["logs"],
-            "branch": sample["branch"],
-            "workspace": sample["workspace"],
-            "commits": sample["commits"],
-            "issues": sample["issues"],
-            "workflow": sample["workflow"],
-            "sample_id": sample_id,
-        }
-    workspace: dict[str, str] = {}
-    if requirements_txt.strip():
-        workspace["requirements.txt"] = requirements_txt
-    if dockerfile.strip():
-        workspace["Dockerfile"] = dockerfile
-    if manifest.strip():
-        workspace["k8s/deployment.yaml"] = manifest
-    commits = []
-    if commit_sha.strip():
-        commits.append({"sha": commit_sha.strip(), "message": commit_message.strip() or "synthetic commit"})
-    return {
-        "logs": logs,
-        "branch": branch.strip() or "fix/local",
-        "workspace": workspace,
-        "commits": commits,
-        "issues": [],
-        "workflow": workflow,
-        "sample_id": "",
     }
 
 

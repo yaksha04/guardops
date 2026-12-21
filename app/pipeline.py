@@ -212,6 +212,47 @@ def triage_from_sample(sample_id: str) -> dict | None:
     return get_sample(sample_id)
 
 
+def build_triage_request(fields: dict) -> dict:
+    """Build a triage call from either a form body or a JSON body."""
+    sample_id = str(fields.get("sample_id") or "")
+    sample = triage_from_sample(sample_id) if sample_id else None
+    if sample is not None:
+        return {
+            "logs": sample["logs"],
+            "branch": sample["branch"],
+            "workspace": sample["workspace"],
+            "commits": sample["commits"],
+            "issues": sample["issues"],
+            "workflow": sample["workflow"],
+            "sample_id": sample_id,
+        }
+    workspace: dict[str, str] = {}
+    requirements_txt = str(fields.get("requirements_txt") or "")
+    dockerfile = str(fields.get("dockerfile") or "")
+    manifest = str(fields.get("manifest") or "")
+    if requirements_txt.strip():
+        workspace["requirements.txt"] = requirements_txt
+    if dockerfile.strip():
+        workspace["Dockerfile"] = dockerfile
+    if manifest.strip():
+        workspace["k8s/deployment.yaml"] = manifest
+    commit_sha = str(fields.get("commit_sha") or "").strip()
+    commits = []
+    if commit_sha:
+        message = str(fields.get("commit_message") or "").strip() or "synthetic commit"
+        commits.append({"sha": commit_sha, "message": message})
+    branch = str(fields.get("branch") or "").strip() or "fix/local"
+    return {
+        "logs": str(fields.get("logs") or ""),
+        "branch": branch,
+        "workspace": workspace,
+        "commits": commits,
+        "issues": [],
+        "workflow": str(fields.get("workflow") or ""),
+        "sample_id": "",
+    }
+
+
 def _recheck(stored: dict, opa: OpaClient, settings: Settings, triage_id: str):
     root = RootCause.model_validate(stored["root_cause"])
     fix = Remediation.model_validate(stored["remediation"])

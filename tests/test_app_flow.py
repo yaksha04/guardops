@@ -125,6 +125,41 @@ def test_oom_sample_passes_the_sandbox(client: TestClient) -> None:
     assert "Approve and open draft PR" in triaged.text
 
 
+def test_json_api_runs_a_sample_and_blocks_injection(client: TestClient) -> None:
+    denied = client.post("/api/login", json={"username": "demo", "password": "nope"})
+    assert denied.status_code == 401
+    signed = client.post("/api/login", json={"username": "demo", "password": "demo-pass"})
+    assert signed.status_code == 200
+    csrf = signed.json()["csrf"]
+    samples = client.get("/api/samples")
+    assert samples.status_code == 200
+    assert any(item["id"] == "missing-requests" for item in samples.json())
+    triaged = client.post("/api/triage", json={"csrf": csrf, "sample_id": "missing-requests"})
+    assert triaged.status_code == 200
+    body = triaged.json()
+    assert body["root_cause"]["category"] == "dependency"
+    assert body["sandbox"]["passed"] is True
+    assert body["policy_if_approved"]["create_draft_pr"]["allow"] is True
+    approved = client.post(f"/api/triage/{body['id']}/approve", json={"csrf": csrf})
+    assert approved.status_code == 200
+    assert approved.json()["pull_request"]["url"].endswith("/pull/synthetic")
+    injected = client.post("/api/triage", json={"csrf": csrf, "sample_id": "injection"})
+    assert injected.json()["root_cause"]["injection_detected"] is True
+    assert injected.json()["policy_if_approved"]["create_draft_pr"]["allow"] is False
+    forced = client.post(f"/api/triage/{injected.json()['id']}/approve", json={"csrf": csrf})
+    assert forced.status_code == 403
+    assert "injection_detected" in forced.json()["reasons"]
+
+
+def test_dashboard_index_is_served_after_a_build(client: TestClient) -> None:
+    index = ROOT / "dashboard" / "dist" / "index.html"
+    if not index.is_file():
+        pytest.skip("dashboard dist is built by npm run build")
+    page = client.get("/")
+    assert page.status_code == 200
+    assert 'id="root"' in page.text
+
+
 def test_health_reports_a_reachable_policy_engine(client: TestClient) -> None:
     health = client.get("/health")
     assert health.status_code == 200

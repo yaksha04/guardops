@@ -1,3 +1,10 @@
+FROM node:20-alpine AS ui
+WORKDIR /ui
+COPY dashboard/package.json dashboard/package-lock.json* ./
+RUN npm install
+COPY dashboard/ .
+RUN npm run build
+
 FROM python:3.11-slim
 
 RUN apt-get update \
@@ -14,6 +21,7 @@ COPY mcp_servers ./mcp_servers
 COPY policy ./policy
 COPY AGENTS.md .
 COPY scripts/start_cloud.sh /srv/start_cloud.sh
+COPY --from=ui /ui/dist /srv/dashboard/dist
 RUN chmod +x /srv/start_cloud.sh
 
 ENV FIXTURE_MODE=true \

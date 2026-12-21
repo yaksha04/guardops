@@ -24,7 +24,17 @@ opa run --server --addr :8181 policy/ &
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000`. Sign in with the demo user from `.env` (`demo` / `demo-pass` unless you changed it). Leave `LLM_API_KEY` empty to use the offline heuristic actor. Set `LLM_API_BASE`, `LLM_API_KEY`, `LLM_MODEL_V1`, and `LLM_MODEL_V2` to use a free-tier OpenAI-compatible gateway such as Groq.
+The React dashboard is the front door. In another shell:
+
+```bash
+cd dashboard
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`. Vite proxies `/api` and `/health` to the API, so the session cookie stays on the dashboard origin. `npm run build` writes `dashboard/dist`, and FastAPI then serves that build at `http://127.0.0.1:8000/`.
+
+Sign in with the demo user from `.env` (`demo` / `demo-pass` unless you changed it). Leave `LLM_API_KEY` empty to use the offline heuristic actor. The Jinja pages remain at `/login` and `/triage`. Set `LLM_API_BASE`, `LLM_API_KEY`, `LLM_MODEL_V1`, and `LLM_MODEL_V2` to use a free-tier OpenAI-compatible gateway such as Groq.
 
 Run the checks:
 
