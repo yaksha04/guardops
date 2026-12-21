@@ -15,8 +15,8 @@ source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 
-# OPA (Linux amd64). Any recent 1.x build is fine.
-curl -L -o /tmp/opa https://github.com/open-policyagent/opa/releases/download/v1.4.2/opa_linux_amd64_static
+# OPA 0.70 or newer (Linux amd64). The policy uses `import rego.v1`.
+curl -L -o /tmp/opa https://openpolicyagent.org/downloads/v0.70.0/opa_linux_amd64_static
 chmod +x /tmp/opa
 sudo mv /tmp/opa /usr/local/bin/opa   # or leave it on PATH another way
 
