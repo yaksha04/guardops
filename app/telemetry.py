@@ -1,0 +1,224 @@
+"""SQLite telemetry and the redacted OPA audit log.
+
+Columns that were not measured stay NULL. In particular `cost_usd` is NULL
+unless the operator set both token prices and the provider returned token counts.
+This module does not fill those cells with estimates.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def compute_cost_usd(
+    tokens_in: int | None,
+    tokens_out: int | None,
+    price_input_per_mtok: float | None,
+    price_output_per_mtok: float | None,
+) -> float | None:
+    """Return a cost only when every input was actually provided."""
+    if tokens_in is None or tokens_out is None:
+        return None
+    if price_input_per_mtok is None or price_output_per_mtok is None:
+        return None
+    return (tokens_in * price_input_per_mtok + tokens_out * price_output_per_mtok) / 1_000_000
+
+
+@dataclass(frozen=True)
+class TelemetryRow:
+    """One stored measurement. Nullable fields mirror the SQLite columns."""
+
+    id: int
+    created_at: str
+    kind: str
+    latency_ms: int | None
+    tokens_in: int | None
+    tokens_out: int | None
+    cost_usd: float | None
+    error_count: int
+    triage_duration_sec: float | None
+    detail: str
+
+
+class TelemetryStore:
+    """Owns the shared SQLite file: metrics, audit, and saved triage payloads."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._init_db()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        return conn
+
+    def _init_db(self) -> None:
+        with self._connect() as conn:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS telemetry_events (
+                    id INTEGER PRIMARY KEY,
+                    created_at TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    latency_ms INTEGER,
+                    tokens_in INTEGER,
+                    tokens_out INTEGER,
+                    cost_usd REAL,
+                    error_count INTEGER NOT NULL DEFAULT 0,
+                    triage_duration_sec REAL,
+                    detail TEXT
+                );
+
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    id INTEGER PRIMARY KEY,
+                    created_at TEXT NOT NULL,
+                    triage_id TEXT,
+                    action TEXT NOT NULL,
+                    allow INTEGER NOT NULL,
+                    reasons TEXT NOT NULL,
+                    input_redacted TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS triages (
+                    id TEXT PRIMARY KEY,
+                    created_at TEXT NOT NULL,
+                    payload TEXT NOT NULL
+                );
+                """
+            )
+
+    def record_event(
+        self,
+        kind: str,
+        *,
+        latency_ms: int | None = None,
+        tokens_in: int | None = None,
+        tokens_out: int | None = None,
+        cost_usd: float | None = None,
+        error_count: int = 0,
+        triage_duration_sec: float | None = None,
+        detail: str = "",
+    ) -> int:
+        """Insert one measured event. Pass None for anything that was not observed."""
+        with self._connect() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO telemetry_events (
+                    created_at, kind, latency_ms, tokens_in, tokens_out, cost_usd,
+                    error_count, triage_duration_sec, detail
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    _utc_now(),
+                    kind,
+                    latency_ms,
+                    tokens_in,
+                    tokens_out,
+                    cost_usd,
+                    error_count,
+                    triage_duration_sec,
+                    detail,
+                ),
+            )
+            return int(cursor.lastrowid)
+
+    def recent_events(self, limit: int = 20) -> list[TelemetryRow]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM telemetry_events ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [
+            TelemetryRow(
+                id=row["id"],
+                created_at=row["created_at"],
+                kind=row["kind"],
+                latency_ms=row["latency_ms"],
+                tokens_in=row["tokens_in"],
+                tokens_out=row["tokens_out"],
+                cost_usd=row["cost_usd"],
+                error_count=row["error_count"],
+                triage_duration_sec=row["triage_duration_sec"],
+                detail=row["detail"] or "",
+            )
+            for row in rows
+        ]
+
+    def write_audit(
+        self,
+        *,
+        action: str,
+        allow: bool,
+        reasons: list[str],
+        redacted_input: object,
+        triage_id: str | None = None,
+    ) -> int:
+        """Persist an OPA decision. `redacted_input` must already be scrubbed."""
+        with self._connect() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO audit_events (created_at, triage_id, action, allow, reasons, input_redacted)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    _utc_now(),
+                    triage_id,
+                    action,
+                    1 if allow else 0,
+                    json.dumps(reasons),
+                    json.dumps(redacted_input, sort_keys=True),
+                ),
+            )
+            return int(cursor.lastrowid)
+
+    def recent_audit(self, limit: int = 20, triage_id: str | None = None) -> list[dict]:
+        query = "SELECT * FROM audit_events"
+        args: tuple[object, ...]
+        if triage_id is None:
+            query += " ORDER BY id DESC LIMIT ?"
+            args = (limit,)
+        else:
+            query += " WHERE triage_id = ? ORDER BY id DESC LIMIT ?"
+            args = (triage_id, limit)
+        with self._connect() as conn:
+            rows = conn.execute(query, args).fetchall()
+        return [
+            {
+                "id": row["id"],
+                "created_at": row["created_at"],
+                "triage_id": row["triage_id"],
+                "action": row["action"],
+                "allow": bool(row["allow"]),
+                "reasons": json.loads(row["reasons"]),
+                "input_redacted": row["input_redacted"],
+            }
+            for row in rows
+        ]
+
+    def save_triage(self, triage_id: str, payload: dict) -> None:
+        encoded = json.dumps(payload)
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO triages (id, created_at, payload) VALUES (?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET payload = excluded.payload
+                """,
+                (triage_id, _utc_now(), encoded),
+            )
+
+    def load_triage(self, triage_id: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT payload FROM triages WHERE id = ?", (triage_id,)).fetchone()
+        if row is None:
+            return None
+        return json.loads(row["payload"])

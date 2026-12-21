@@ -1,0 +1,77 @@
+# GuardOps
+
+GuardOps is an FDE-style assistant for startup DevOps engineers and open-source maintainers. It retrieves similar verified incidents, proposes a concrete patch, tests that patch in an isolated sandbox, and opens a human-approved draft GitHub pull request. A fail-closed OPA gateway sits in front of every tool call.
+
+The differentiator is verification. The product does not stop at a diagnosis.
+
+## Local setup (under 10 minutes)
+
+Requirements: Python 3.11+, and the OPA binary on `PATH` for live policy decisions. Docker is optional.
+
+```bash
+cd guardops
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+
+# OPA (Linux amd64). Any recent 1.x build is fine.
+curl -L -o /tmp/opa https://github.com/open-policyagent/opa/releases/download/v1.4.2/opa_linux_amd64_static
+chmod +x /tmp/opa
+sudo mv /tmp/opa /usr/local/bin/opa   # or leave it on PATH another way
+
+opa run --server --addr :8181 policy/ &
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open `http://127.0.0.1:8000`. Sign in with the demo user from `.env` (`demo` / `demo-pass` unless you changed it). Leave `LLM_API_KEY` empty to use the offline heuristic actor. Set `LLM_API_BASE`, `LLM_API_KEY`, `LLM_MODEL_V1`, and `LLM_MODEL_V2` to use a free-tier OpenAI-compatible gateway such as Groq.
+
+Run the checks:
+
+```bash
+pytest
+opa test policy/ -v
+python evals/run_evals.py --delay-seconds 0
+```
+
+`--delay-seconds` spaces model calls when you pass `--mode llm`, so a free RPM limit is respected. The default eval mode does not call a model.
+
+Docker:
+
+```bash
+docker compose up --build
+```
+
+Single-container cloud deploy (Render or Hugging Face Spaces, `PORT` honored):
+
+```bash
+docker build -f Dockerfile.cloud -t guardops-cloud .
+docker run -p 8000:8000 guardops-cloud
+```
+
+## Architecture
+
+One pipeline, five controls. No extra agents.
+
+1. **Scrubber** strips ANSI, windows logs over 5,000 lines, redacts secrets, and flags prompt injection.
+2. **Incident Memory** stores verified failures and fixes in SQLite FTS5 (BM25) and returns the top 3 similar incidents. No paid vector database.
+3. **Bounded ReAct actor** (maximum 5 steps) calls read-first MCP tools. Every call goes through OPA.
+4. **Reflexion critic** checks log-line and commit citations, `AGENTS.md`, and patch safety.
+5. **Sandbox** applies the unified diff in a temporary workspace (or an ephemeral container with `--network=none`) and runs an allowlisted validation command.
+6. **OPA gateway** fails closed. Tier 2 writes need a human approval, a verified critic, confidence at least 0.70, no injection, and a non-protected branch. `create_draft_pr` also needs `sandbox_passed`.
+
+The confidence value is an evidence score computed in code from citations, pattern matches, and retrieval. It is not a measured production accuracy rate.
+
+## Measured results
+
+The figures between the markers are written by `python evals/run_evals.py` from the synthetic 55-case set. They describe that offline run. They are not production user outcomes.
+
+<!-- EVAL_RESULTS_START -->
+Not generated yet. Run `python evals/run_evals.py`.
+<!-- EVAL_RESULTS_END -->
+
+User-session impact (time saved, incidents avoided, operator satisfaction): [FILL AFTER REAL USER SESSION]
+
+## Layout
+
+`AGENTS.md` holds the safety contract. `policy/` is the OPA bundle. `evals/cases_v1.jsonl` is the labelled set. `submission_pack/` is the handover pack. See `submission_pack/04-runbook-and-limitations.md` for operations and known limits.

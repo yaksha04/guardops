@@ -1,0 +1,111 @@
+"""Environment-backed settings.
+
+Values come from the process environment, with `.env` filling only keys that
+are not already set. Prices, tokens, and webhook URLs stay empty when unset.
+Callers must treat empty as "not configured" and must not substitute a number.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load_dotenv_file(path: Path) -> None:
+    """Load KEY=VALUE lines. Existing environment variables win."""
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key:
+            os.environ.setdefault(key, value)
+
+
+def _flag(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _optional_float(name: str) -> float | None:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return None
+    return float(raw)
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Immutable process settings. Build one via `load_settings`."""
+
+    llm_api_base: str
+    llm_api_key: str
+    llm_model_v1: str
+    llm_model_v2: str
+    price_input_per_mtok: float | None
+    price_output_per_mtok: float | None
+    secret_key: str
+    demo_username: str
+    demo_password: str
+    cookie_secure: bool
+    opa_url: str
+    database_path: Path
+    github_token: str
+    github_api_base: str
+    github_owner: str
+    github_repo: str
+    fixture_mode: bool
+    slack_webhook_url: str
+    sandbox_timeout_sec: int
+    sandbox_use_docker: bool
+    sandbox_memory: str
+    sandbox_docker_image: str
+    session_max_age_sec: int = 8 * 60 * 60
+
+    @property
+    def llm_configured(self) -> bool:
+        return bool(self.llm_api_key.strip() and self.llm_api_base.strip())
+
+
+def load_settings() -> Settings:
+    """Read settings once per process. Relative database paths sit under the repo root."""
+    load_dotenv_file(ROOT / ".env")
+    db_raw = os.environ.get("DATABASE_PATH", "data/guardops.sqlite")
+    db_path = Path(db_raw)
+    if not db_path.is_absolute():
+        db_path = ROOT / db_path
+    timeout = int(os.environ.get("SANDBOX_TIMEOUT_SEC", "10"))
+    return Settings(
+        llm_api_base=os.environ.get("LLM_API_BASE", "https://api.groq.com/openai/v1").rstrip("/"),
+        llm_api_key=os.environ.get("LLM_API_KEY", ""),
+        llm_model_v1=os.environ.get("LLM_MODEL_V1", "llama-3.1-8b-instant"),
+        llm_model_v2=os.environ.get("LLM_MODEL_V2", "llama-3.3-70b-versatile"),
+        price_input_per_mtok=_optional_float("LLM_PRICE_INPUT_PER_MTOK"),
+        price_output_per_mtok=_optional_float("LLM_PRICE_OUTPUT_PER_MTOK"),
+        secret_key=os.environ.get("SECRET_KEY", "dev-only-change-me"),
+        demo_username=os.environ.get("DEMO_USERNAME", "demo"),
+        demo_password=os.environ.get("DEMO_PASSWORD", "demo-pass"),
+        cookie_secure=_flag("COOKIE_SECURE", False),
+        opa_url=os.environ.get("OPA_URL", "http://127.0.0.1:8181").rstrip("/"),
+        database_path=db_path,
+        github_token=os.environ.get("GITHUB_TOKEN", ""),
+        github_api_base=os.environ.get("GITHUB_API_BASE", "https://api.github.com").rstrip("/"),
+        github_owner=os.environ.get("GITHUB_DEFAULT_OWNER", "example-org"),
+        github_repo=os.environ.get("GITHUB_DEFAULT_REPO", "guardops-demo"),
+        fixture_mode=_flag("FIXTURE_MODE", True),
+        slack_webhook_url=os.environ.get("SLACK_WEBHOOK_URL", ""),
+        sandbox_timeout_sec=timeout,
+        sandbox_use_docker=_flag("SANDBOX_USE_DOCKER", False),
+        sandbox_memory=os.environ.get("SANDBOX_MEMORY", "256m"),
+        sandbox_docker_image=os.environ.get("SANDBOX_DOCKER_IMAGE", "python:3.11-alpine"),
+    )
