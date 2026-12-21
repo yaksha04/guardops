@@ -6,6 +6,8 @@ __pycache__/
 .mypy_cache/
 data/*.sqlite
 data/*.sqlite-*
+evals/reports/*.sqlite
+evals/reports/*.sqlite-*
 *.log
 .coverage
 htmlcov/

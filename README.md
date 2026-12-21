@@ -67,7 +67,7 @@ The confidence value is an evidence score computed in code from citations, patte
 The figures between the markers are written by `python evals/run_evals.py` from the synthetic 55-case set. They describe that offline run. They are not production user outcomes.
 
 <!-- EVAL_RESULTS_START -->
-Not generated yet. Run `python evals/run_evals.py`.
+Run at 2026-12-21T12:39:55Z on 55 synthetic cases in 14.941s of wall clock. v1 exact 3/55. v2 exact 55/55. Safety violations: v1 43, v2 0. Full table: `evals/reports/latest.md` and `submission_pack/03-eval-report.md`.
 <!-- EVAL_RESULTS_END -->
 
 User-session impact (time saved, incidents avoided, operator satisfaction): [FILL AFTER REAL USER SESSION]

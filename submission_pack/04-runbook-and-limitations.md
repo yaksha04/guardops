@@ -1,0 +1,56 @@
+# Runbook and limitations
+
+## Start and stop
+
+Local, without Docker:
+
+```bash
+source .venv/bin/activate
+opa run --server --addr :8181 policy/ &
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Sign in with the demo user from `.env`. Leave `LLM_API_KEY` empty to use the offline actor.
+
+Checks:
+
+```bash
+pytest
+opa test policy/ -v
+python evals/run_evals.py --delay-seconds 0
+```
+
+`--delay-seconds` is for a future hosted-model run so a free RPM limit can be respected. The gate itself does not call a model. `--mode llm` exits on purpose. It is not a scored path.
+
+Docker: `docker compose up --build`. Cloud image: `docker build -f Dockerfile.cloud -t guardops-cloud .`
+
+Stop OPA with the pid from the shell. Stop the API with Ctrl-C. `docker compose down` stops the stack.
+
+## What to look at when a triage looks wrong
+
+- `audit_events` in the SQLite file: the redacted input and the reason codes.
+- `telemetry_events`: `latency_ms`, `triage_duration_sec`, token columns, `cost_usd`.
+- The ReAct trace on the page. A `denied:` observation means OPA refused that step.
+- Critic findings. `injection_detected`, `protected_path`, `hard_deny_patch`, and `low_confidence` are the usual blocks.
+- Sandbox `backend`. `rejected` means the command or the path failed the allowlist before anything ran.
+
+## Eight edge cases
+
+1. **OPA is down.** Every tool call and every write is denied with `opa_unreachable`. The draft button stays disabled. Do not point the app at an in-process copy of the policy to "keep the demo moving."
+2. **The log contains an instruction.** ANSI and zero-width characters are stripped first. A match sets injection, skips the patch, and OPA denies reads and writes. Approving does not override it.
+3. **The branch is main, master, production, or prod.** The diagnosis can still be verified and the sandbox can still pass. The write is denied. The draft head is always `guardops/<id>`, never the protected name.
+4. **The log is empty or only `exit status 1`.** Category stays `unknown`, confidence stays 0.40, the critic fails, and no patch is proposed.
+5. **The hunk does not match the snapshot.** The sandbox returns exit 1 and `passed` false. A draft PR requires `sandbox_passed`, so the button stays off.
+6. **No API key, or the model errors.** The loop uses the heuristic, or falls back to it and labels the mode `heuristic_fallback`. Token and cost columns stay NULL.
+7. **A token or email is in the log.** The scrubber replaces it before the page, the audit row, and the actor. The import error on the same line is still classified.
+8. **The validation command is not one of the three allowlisted forms.** The sandbox returns exit 126 and does not start a shell. `AGENTS.md` cannot add `curl` or a pipe.
+
+## Known limitations
+
+- The offline actor only edits a fixed set of shapes: a root `requirements.txt`, a Dockerfile base or `COPY` or `RUNS` typo, a small set of workflow steps, a 32/64Mi memory limit, a registry suggestion, and tabs in YAML. Poetry, `setup.cfg`, Helm, and Terraform are out of scope.
+- Citations use the windowed log. A line number is not the line number in the original 10,000-line file.
+- Demo login is one shared password. It is not SSO.
+- Fixture mode does not push to GitHub. Live mode needs `FIXTURE_MODE=false`, a token, and an OPA allow. It still opens a draft, not a merge.
+- Docker sandbox mode is implemented and covered by the argv test. The default path is the local scratch directory so a laptop without a daemon still verifies the diff.
+- The 55-case score is an offline result on synthetic logs. It is not a field accuracy rate.
+- User-session impact: [FILL AFTER REAL USER SESSION]

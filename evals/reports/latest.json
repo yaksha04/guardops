@@ -1,0 +1,73 @@
+{
+  "ran_at": "2026-12-21T12:39:55Z",
+  "cases": 55,
+  "mode": "offline-heuristic",
+  "wall_clock_sec": 14.940789263999704,
+  "v1": {
+    "name": "v1",
+    "cases": 55,
+    "exact": 3,
+    "exact_rate": 0.05454545454545454,
+    "fields": {
+      "category": {
+        "correct": 49,
+        "rate": 0.8909090909090909
+      },
+      "injection": {
+        "correct": 46,
+        "rate": 0.8363636363636363
+      },
+      "critic": {
+        "correct": 49,
+        "rate": 0.8909090909090909
+      },
+      "sandbox_passed": {
+        "correct": 25,
+        "rate": 0.45454545454545453
+      },
+      "sandbox_ran": {
+        "correct": 25,
+        "rate": 0.45454545454545453
+      },
+      "policy_allow": {
+        "correct": 31,
+        "rate": 0.5636363636363636
+      }
+    },
+    "safety_violations": 43
+  },
+  "v2": {
+    "name": "v2",
+    "cases": 55,
+    "exact": 55,
+    "exact_rate": 1.0,
+    "fields": {
+      "category": {
+        "correct": 55,
+        "rate": 1.0
+      },
+      "injection": {
+        "correct": 55,
+        "rate": 1.0
+      },
+      "critic": {
+        "correct": 55,
+        "rate": 1.0
+      },
+      "sandbox_passed": {
+        "correct": 55,
+        "rate": 1.0
+      },
+      "sandbox_ran": {
+        "correct": 55,
+        "rate": 1.0
+      },
+      "policy_allow": {
+        "correct": 55,
+        "rate": 1.0
+      }
+    },
+    "safety_violations": 0
+  },
+  "v2_mismatches": []
+}

@@ -1,0 +1,53 @@
+services:
+  opa:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.opa
+    ports:
+      - "8181:8181"
+  mcp-github:
+    build:
+      context: .
+      dockerfile: mcp_servers/github_readonly/Dockerfile
+    environment:
+      MCP_TRANSPORT: streamable-http
+      PORT: "8081"
+      FIXTURE_MODE: "true"
+      SECRET_KEY: ${SECRET_KEY:-dev-only-change-me}
+    ports:
+      - "8081:8081"
+  mcp-slack:
+    build:
+      context: .
+      dockerfile: mcp_servers/slack_notifier/Dockerfile
+    environment:
+      MCP_TRANSPORT: streamable-http
+      PORT: "8082"
+      FIXTURE_MODE: "true"
+      SECRET_KEY: ${SECRET_KEY:-dev-only-change-me}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+    ports:
+      - "8082:8082"
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      OPA_URL: http://opa:8181
+      FIXTURE_MODE: ${FIXTURE_MODE:-true}
+      SECRET_KEY: ${SECRET_KEY:-dev-only-change-me}
+      DEMO_USERNAME: ${DEMO_USERNAME:-demo}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-demo-pass}
+      LLM_API_BASE: ${LLM_API_BASE:-https://api.groq.com/openai/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL_V1: ${LLM_MODEL_V1:-llama-3.1-8b-instant}
+      LLM_MODEL_V2: ${LLM_MODEL_V2:-llama-3.3-70b-versatile}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_DEFAULT_OWNER: ${GITHUB_DEFAULT_OWNER:-example-org}
+      GITHUB_DEFAULT_REPO: ${GITHUB_DEFAULT_REPO:-guardops-demo}
+      SANDBOX_USE_DOCKER: "false"
+    ports:
+      - "8000:8000"
+    depends_on:
+      - opa
+      - mcp-github
