@@ -7,9 +7,20 @@ async function request(path, options = {}) {
     ...options,
   });
   const text = await response.text();
-  const data = text ? JSON.parse(text) : {};
+  let data = {};
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { error: text.slice(0, 180) };
+    }
+  }
   if (!response.ok) {
-    const error = new Error(data.error || `Request failed (${response.status})`);
+    const offline = response.status === 500 || response.status === 502 || response.status === 503;
+    const message = data.error || (offline
+      ? "The GuardOps API is not running on port 8000. Start uvicorn, then try again."
+      : `Request failed (${response.status})`);
+    const error = new Error(message);
     error.status = response.status;
     error.data = data;
     throw error;
