@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="panel login">
+  <h2>Sign in</h2>
+  <p>Demo account from the environment. This is a shared password, not SSO.</p>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <form method="post" action="/login">
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <p><button type="submit">Enter</button></p>
+  </form>
+</section>
+{% endblock %}

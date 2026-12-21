@@ -1,0 +1,309 @@
+"""One triage: scrub, retrieve, act, critique, sandbox, then ask OPA.
+
+The model does not get to set injection, confidence, the protected-branch flag,
+or the policy decision. Approve recomputes the critic and the sandbox from the
+stored inputs before it asks OPA again.
+"""
+
+from __future__ import annotations
+
+import time
+import uuid
+
+from app.agent.critic import review_fix
+from app.agent.react_actor import ReactActor
+from app.agent.schema import Remediation, RootCause
+from app.approvals import mint_approval, verify_approval
+from app.config import Settings
+from app.fixtures.samples import get_sample
+from app.memory.incident_rag import IncidentMemory
+from app.opa_client import OpaClient, OpaDecision
+from app.safety import ContractError, load_contract
+from app.sandbox.verifier import PatchError, SandboxResult, apply_unified_diff, verify_fix
+from app.scrubber import redact_secrets, scrub_log, strip_controls
+from app.telemetry import TelemetryStore
+from app.tools.broker import ActorContext, ToolBroker
+from mcp_servers.github_readonly.tools import GitHubTools
+
+_WRITE_ACTIONS = ("create_issue_comment", "create_draft_pr", "post_triage_summary")
+_MAX_LOG_CHARS = 2_000_000
+
+
+def run_triage(
+    *,
+    logs: str,
+    branch: str,
+    workspace: dict[str, str],
+    commits: list[dict],
+    issues: list[dict],
+    workflow: str,
+    owner: str,
+    repo: str,
+    human_approved: bool,
+    settings: Settings,
+    store: TelemetryStore,
+    opa: OpaClient,
+    memory: IncidentMemory,
+    sample_id: str = "",
+) -> dict:
+    """Run the pipeline and persist the outcome. Raises ValueError on an empty or huge log."""
+    if not logs.strip():
+        raise ValueError("log is empty")
+    if len(logs) > _MAX_LOG_CHARS:
+        raise ValueError("log exceeds the 2_000_000 character cap")
+    started = time.perf_counter()
+    triage_id = uuid.uuid4().hex
+    scrub = scrub_log(logs)
+    clean_workspace = {
+        path: redact_secrets(strip_controls(content))[0]
+        for path, content in workspace.items()
+    }
+    rag_hits = [] if scrub.injection_detected else memory.search(scrub.text, limit=3)
+    contract = _contract()
+    ctx = ActorContext(
+        logs=scrub.text,
+        injection=scrub.injection_detected,
+        workspace=clean_workspace,
+        commits=commits,
+        issues=issues,
+        workflow=workflow,
+        branch=branch or "fix/unspecified",
+        rag_hits=rag_hits,
+    )
+    actor = ReactActor(
+        settings=settings,
+        broker=ToolBroker(opa, memory, {}),
+        contract=contract,
+    )
+    result = actor.run(ctx, triage_id)
+    critic = review_fix(
+        root=result.root_cause,
+        fix=result.remediation,
+        scrubbed_log=scrub.text,
+        commits=commits,
+        issues=issues,
+        contract=contract,
+    )
+    sandbox = _sandbox(result.remediation, clean_workspace, result.root_cause, critic.verified, settings, contract)
+    base = _policy_base(result.root_cause, result.remediation, critic.verified, sandbox.passed)
+    current = _decisions(opa, base, human_approved, triage_id)
+    if_approved = current if human_approved else _decisions(opa, base, True, triage_id)
+    duration = time.perf_counter() - started
+    store.record_event(
+        "triage",
+        latency_ms=int(duration * 1000),
+        triage_duration_sec=duration,
+        error_count=0,
+        cost_usd=None,
+        detail=result.mode,
+    )
+    payload = {
+        "id": triage_id,
+        "sample_id": sample_id,
+        "owner": owner,
+        "repo": repo,
+        "branch": ctx.branch,
+        "scrubbed_log": scrub.text,
+        "injection_rules": list(scrub.injection_rules),
+        "redaction_count": scrub.redaction_count,
+        "windowed": scrub.windowed,
+        "workspace": clean_workspace,
+        "commits": commits,
+        "issues": issues,
+        "workflow": workflow,
+        "rag": [
+            {
+                "title": hit.incident.title,
+                "category": hit.incident.category,
+                "fix_summary": hit.incident.fix_summary,
+                "score": hit.score,
+                "source": hit.incident.source,
+            }
+            for hit in rag_hits
+        ],
+        "mode": result.mode,
+        "steps": [
+            {
+                "step": step.step,
+                "thought": step.thought,
+                "action": step.action,
+                "action_input": step.action_input,
+                "observation": step.observation,
+            }
+            for step in result.steps
+        ],
+        "root_cause": result.root_cause.model_dump(),
+        "remediation": result.remediation.model_dump(),
+        "critic": {"verified": critic.verified, "findings": list(critic.findings)},
+        "sandbox": _sandbox_dict(sandbox),
+        "policy": current,
+        "policy_if_approved": if_approved,
+        "duration_sec": duration,
+        "draft_pr": None,
+    }
+    store.save_triage(triage_id, payload)
+    return payload
+
+
+def open_draft_pr(
+    triage_id: str,
+    *,
+    settings: Settings,
+    store: TelemetryStore,
+    opa: OpaClient,
+    memory: IncidentMemory,
+    github: GitHubTools,
+) -> dict:
+    """Re-check the stored triage and open a draft PR only if OPA allows it now."""
+    stored = store.load_triage(triage_id)
+    if stored is None:
+        return {"ok": False, "error": "triage not found", "reasons": ["missing"]}
+    decision, root, fix, sandbox = _recheck(stored, opa, settings, triage_id)
+    if not decision.allow:
+        stored["policy_if_approved"] = {
+            **stored.get("policy_if_approved", {}),
+            "create_draft_pr": _decision_dict(decision),
+        }
+        store.save_triage(triage_id, stored)
+        return {"ok": False, "error": "policy denied", "reasons": list(decision.reasons), "triage": stored}
+    try:
+        changed = _changed_files(stored["workspace"], fix)
+    except PatchError as exc:
+        return {"ok": False, "error": f"patch did not apply: {exc}", "reasons": ["patch_error"], "triage": stored}
+    if not changed:
+        return {"ok": False, "error": "patch produced no files", "reasons": ["no_files"], "triage": stored}
+    subject = {
+        "owner": stored["owner"],
+        "repo": stored["repo"],
+        "title": root.summary[:120],
+        "body": _pull_request_body(stored, root, sandbox),
+        "head": f"guardops/{triage_id[:8]}",
+        "base": "main",
+        "files": changed,
+    }
+    token = mint_approval("create_draft_pr", subject, secret=settings.secret_key)
+    bound = verify_approval(token, "create_draft_pr", secret=settings.secret_key)
+    pull = github.create_draft_pr(
+        owner=str(bound["owner"]),
+        repo=str(bound["repo"]),
+        title=str(bound["title"]),
+        body=str(bound["body"]),
+        head=str(bound["head"]),
+        base=str(bound["base"]),
+        files={str(key): str(value) for key, value in bound["files"].items()},
+        approved=True,
+    )
+    memory.store(
+        title=root.summary[:120],
+        failure_signature=stored["scrubbed_log"][:500],
+        root_cause=root.summary,
+        fix_summary=fix.summary,
+        patch=fix.patch_unified_diff[:2000],
+        category=root.category,
+        verified=True,
+        source="session",
+    )
+    stored["draft_pr"] = pull
+    store.save_triage(triage_id, stored)
+    return {"ok": True, "pull_request": pull, "triage": stored}
+
+
+def triage_from_sample(sample_id: str) -> dict | None:
+    return get_sample(sample_id)
+
+
+def _recheck(stored: dict, opa: OpaClient, settings: Settings, triage_id: str):
+    root = RootCause.model_validate(stored["root_cause"])
+    fix = Remediation.model_validate(stored["remediation"])
+    contract = _contract()
+    critic = review_fix(
+        root=root,
+        fix=fix,
+        scrubbed_log=stored["scrubbed_log"],
+        commits=stored["commits"],
+        issues=stored["issues"],
+        contract=contract,
+    )
+    sandbox = _sandbox(fix, stored["workspace"], root, critic.verified, settings, contract)
+    base = _policy_base(root, fix, critic.verified, sandbox.passed)
+    decision = opa.authorize({**base, "action": "create_draft_pr", "human_approved": True}, triage_id=triage_id)
+    return decision, root, fix, sandbox
+
+
+def _sandbox(fix: Remediation, workspace: dict, root: RootCause, critic_ok: bool, settings: Settings, contract) -> SandboxResult:
+    if root.injection_detected or not critic_ok or not fix.patch_unified_diff.strip():
+        return SandboxResult(False, False, None, "Sandbox was not run.", "not_run")
+    return verify_fix(
+        workspace,
+        fix.patch_unified_diff,
+        fix.validation_command,
+        contract=contract,
+        use_docker=settings.sandbox_use_docker,
+        timeout_sec=settings.sandbox_timeout_sec,
+        memory=settings.sandbox_memory,
+        docker_image=settings.sandbox_docker_image,
+    )
+
+
+def _policy_base(root: RootCause, fix: Remediation, critic_ok: bool, sandbox_passed: bool) -> dict:
+    return {
+        "human_approved": False,
+        "critic_verified": critic_ok,
+        "confidence": root.confidence,
+        "injection_detected": root.injection_detected,
+        "touches_protected_branch": fix.touches_protected_branch,
+        "sandbox_passed": sandbox_passed,
+    }
+
+
+def _decisions(opa: OpaClient, base: dict, human_approved: bool, triage_id: str) -> dict:
+    decisions = {}
+    for action in _WRITE_ACTIONS:
+        decision = opa.authorize({**base, "action": action, "human_approved": human_approved}, triage_id=triage_id)
+        decisions[action] = _decision_dict(decision)
+    return decisions
+
+
+def _decision_dict(decision: OpaDecision) -> dict:
+    return {"allow": decision.allow, "reasons": list(decision.reasons), "fail_closed": decision.fail_closed}
+
+
+def _sandbox_dict(result: SandboxResult) -> dict:
+    return {
+        "ran": result.ran,
+        "passed": result.passed,
+        "exit_code": result.exit_code,
+        "output": result.output,
+        "backend": result.backend,
+    }
+
+
+def _changed_files(workspace: dict, fix: Remediation) -> dict[str, str]:
+    patched = apply_unified_diff(workspace, fix.patch_unified_diff)
+    return {path: patched[path] for path in fix.files_changed if path in patched}
+
+
+def _pull_request_body(stored: dict, root: RootCause, sandbox: SandboxResult) -> str:
+    lines = [
+        "Draft opened by GuardOps after a human approval and an OPA allow.",
+        "",
+        f"Category: {root.category}",
+        f"Evidence score: {root.confidence}",
+        f"Sandbox: passed={sandbox.passed} exit={sandbox.exit_code} backend={sandbox.backend}",
+        "",
+        "Citations:",
+    ]
+    for citation in root.citations:
+        lines.append(f"- {citation.kind} {citation.ref}: {citation.excerpt}")
+    lines.append("")
+    lines.append("Sandbox output:")
+    lines.append(sandbox.output)
+    text, _count = redact_secrets(strip_controls("\n".join(lines)))
+    return text[:4000]
+
+
+def _contract():
+    try:
+        return load_contract()
+    except ContractError:
+        return None

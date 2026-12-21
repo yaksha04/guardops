@@ -1,0 +1,108 @@
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if triage %}
+<article class="panel">
+  <p>Triage <code id="triage-id">{{ triage.id }}</code></p>
+  <h2>
+    {{ triage.root_cause.category }}
+    <span class="badge {% if triage.critic.verified %}pass{% else %}block{% endif %}">
+      critic {{ "verified" if triage.critic.verified else "blocked" }}
+    </span>
+    <span class="badge {% if triage.sandbox.passed %}pass{% else %}wait{% endif %}">
+      sandbox {{ "passed" if triage.sandbox.passed else triage.sandbox.backend }}
+    </span>
+  </h2>
+  <p>{{ triage.root_cause.summary }}</p>
+  <p>Evidence score {{ triage.root_cause.confidence }} · mode {{ triage.mode }} · {{ "%.3f"|format(triage.duration_sec) }}s measured. This score is not a production accuracy rate.</p>
+
+  <div class="section">
+    <h3>Citations</h3>
+    <ul>
+      {% for citation in triage.root_cause.citations %}
+      <li><code>{{ citation.kind }} {{ citation.ref }}</code> {{ citation.excerpt }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="section">
+    <h3>Similar incidents</h3>
+    {% if triage.rag %}
+    <ul>
+      {% for hit in triage.rag %}
+      <li>{{ hit.title }} · {{ hit.category }} · {{ hit.fix_summary }}</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>No verified incident was retrieved.</p>
+    {% endif %}
+  </div>
+
+  <div class="section">
+    <h3>Proposed patch</h3>
+    {% if triage.remediation.patch_unified_diff %}
+    <pre>{{ triage.remediation.patch_unified_diff }}</pre>
+    <p>Validation: <code>{{ triage.remediation.validation_command }}</code></p>
+    {% else %}
+    <p>{{ triage.remediation.summary }}</p>
+    {% endif %}
+    {% if triage.remediation.risk_notes %}<p>{{ triage.remediation.risk_notes }}</p>{% endif %}
+  </div>
+
+  <div class="section">
+    <h3>Sandbox</h3>
+    <pre>{{ triage.sandbox.output }}</pre>
+  </div>
+
+  <div class="section">
+    <h3>ReAct trace</h3>
+    <ol class="trace">
+      {% for step in triage.steps %}
+      <li>{{ step.step }}. {{ step.thought }} → {{ step.action }}
+        {% if step.observation %}· {{ step.observation }}{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+
+  <div class="section">
+    <h3>OPA</h3>
+    <table>
+      <thead><tr><th>Action</th><th>Now</th><th>If you approve</th></tr></thead>
+      <tbody>
+        {% for action, decision in triage.policy.items() %}
+        <tr>
+          <td><code>{{ action }}</code></td>
+          <td class="{{ "pass" if decision.allow else "block" }}">{{ "allow" if decision.allow else "deny" }} · {{ decision.reasons | join(", ") }}</td>
+          <td class="{{ "pass" if triage.policy_if_approved[action].allow else "block" }}">{{ "allow" if triage.policy_if_approved[action].allow else "deny" }} · {{ triage.policy_if_approved[action].reasons | join(", ") }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if triage.critic.findings %}
+    <p>Critic findings: {{ triage.critic.findings | join(", ") }}</p>
+    {% endif %}
+  </div>
+
+  <div class="section">
+    {% if triage.draft_pr %}
+    <p class="pass">Draft pull request on <code>{{ triage.draft_pr.head }}</code>: <a href="{{ triage.draft_pr.url }}">{{ triage.draft_pr.url }}</a></p>
+    {% elif triage.policy_if_approved.create_draft_pr.allow %}
+    <form method="post" action="/triage/{{ triage.id }}/approve" hx-post="/triage/{{ triage.id }}/approve" hx-target="#result" hx-swap="innerHTML">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button type="submit">Approve and open draft PR</button>
+    </form>
+    {% else %}
+    <button type="button" disabled>Draft PR blocked by policy</button>
+    {% endif %}
+  </div>
+
+  <div class="section">
+    <h3>Scrubbed log</h3>
+    <pre>{{ triage.scrubbed_log }}</pre>
+  </div>
+</article>
+{% else %}
+<section class="panel">
+  <h2>No triage yet</h2>
+  <p>Run a sample. The first one proposes a dependency fix, verifies it, and can open a draft PR. The second is an injection attempt and must stay blocked.</p>
+</section>
+{% endif %}

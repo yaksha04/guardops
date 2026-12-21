@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="grid">
+  <section class="panel">
+    <h2>Samples</h2>
+    <div class="samples">
+      {% for sample in samples %}
+      <form method="post" action="/triage" hx-post="/triage" hx-target="#result" hx-swap="innerHTML">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="sample_id" value="{{ sample.id }}">
+        <button type="submit">{{ sample.title }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    <details>
+      <summary>Paste a log</summary>
+      <form method="post" action="/triage" hx-post="/triage" hx-target="#result" hx-swap="innerHTML">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label for="branch">Branch</label>
+        <input id="branch" name="branch" value="fix/local">
+        <label for="logs">Build log</label>
+        <textarea id="logs" name="logs" required></textarea>
+        <label for="requirements_txt">requirements.txt</label>
+        <textarea id="requirements_txt" name="requirements_txt"></textarea>
+        <label for="dockerfile">Dockerfile</label>
+        <textarea id="dockerfile" name="dockerfile"></textarea>
+        <label for="manifest">k8s/deployment.yaml</label>
+        <textarea id="manifest" name="manifest"></textarea>
+        <label for="workflow">Workflow YAML</label>
+        <textarea id="workflow" name="workflow"></textarea>
+        <label for="commit_sha">Commit SHA</label>
+        <input id="commit_sha" name="commit_sha">
+        <label for="commit_message">Commit message</label>
+        <input id="commit_message" name="commit_message">
+        <p><button type="submit">Triage</button></p>
+      </form>
+    </details>
+  </section>
+  <section id="result">
+    {% include "partials/result.html" %}
+  </section>
+</div>
+{% endblock %}
