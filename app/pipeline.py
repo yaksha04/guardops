@@ -11,6 +11,7 @@ import time
 import uuid
 
 from app.agent.critic import review_fix
+from app.agent.llm_client import LLMClient
 from app.agent.react_actor import ReactActor
 from app.agent.schema import Remediation, RootCause
 from app.approvals import mint_approval, verify_approval
@@ -45,6 +46,8 @@ def run_triage(
     opa: OpaClient,
     memory: IncidentMemory,
     sample_id: str = "",
+    llm: LLMClient | None = None,
+    model_slot: str = "v2",
 ) -> dict:
     """Run the pipeline and persist the outcome. Raises ValueError on an empty or huge log."""
     if not logs.strip():
@@ -74,6 +77,9 @@ def run_triage(
         settings=settings,
         broker=ToolBroker(opa, memory, {}),
         contract=contract,
+        llm=llm,
+        telemetry=store,
+        model_slot=model_slot,
     )
     result = actor.run(ctx, triage_id)
     critic = review_fix(

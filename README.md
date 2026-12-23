@@ -44,7 +44,7 @@ opa test policy/ -v
 python evals/run_evals.py --delay-seconds 0
 ```
 
-`--delay-seconds` spaces model calls when you pass `--mode llm`, so a free RPM limit is respected. The default eval mode does not call a model.
+`--delay-seconds` spaces model calls when you pass `--mode llm`, so a free RPM limit is respected. The default eval mode does not call a model. `--mode llm` needs `LLM_API_KEY`; without it, it exits 3 and writes no score. With a key it writes `evals/reports/llm_latest.md` and adds a hosted-model section to `evals/reports/latest.md`, separate from the offline gate.
 
 Docker:
 

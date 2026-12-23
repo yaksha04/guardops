@@ -20,7 +20,7 @@ opa test policy/ -v
 python evals/run_evals.py --delay-seconds 0
 ```
 
-`--delay-seconds` is for a future hosted-model run so a free RPM limit can be respected. The gate itself does not call a model. `--mode llm` exits on purpose. It is not a scored path.
+`--delay-seconds` spaces model calls in the hosted-model run so a free RPM limit can be respected. The gate itself does not call a model. `python evals/run_evals.py --mode llm` scores `LLM_MODEL_V1` and `LLM_MODEL_V2` on the same 55 synthetic cases and writes `evals/reports/llm_latest.json`, `evals/reports/llm_latest.md`, plus a second section in `evals/reports/latest.md`. Without `LLM_API_KEY` it exits 3, scores nothing, and writes nothing. It does not replace the offline gate. No hosted-model run has been recorded in this repository yet.
 
 Docker: `docker compose up --build`. Cloud image: `docker build -f Dockerfile.cloud -t guardops-cloud .`
 

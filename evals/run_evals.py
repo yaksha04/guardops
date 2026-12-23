@@ -1,9 +1,10 @@
 """Score the keyword baseline against the full GuardOps pipeline.
 
 v2 is the offline heuristic actor plus the critic, the sandbox, incident
-memory, and the OPA bundle. It does not call a hosted model. `--delay-seconds`
-is applied only with `--mode llm`, which is refused here until a key is set,
-so a free-tier RPM limit can be respected when that mode is added.
+memory, and the OPA bundle. It does not call a hosted model. `--mode llm` is a
+separate hosted-model run (see evals/llm_eval.py). It needs `LLM_API_KEY`, and
+`--delay-seconds` spaces its model calls so a free-tier RPM limit can be
+respected. It writes its own report and never replaces the offline gate.
 
 The process starts one local OPA server and tears it down. Numbers in the
 report are counts from this run.
@@ -298,9 +299,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mode", choices=("offline", "llm"), default="offline")
     args = parser.parse_args(argv)
     if args.mode == "llm":
-        raise SystemExit("LLM eval mode is not scored. The gate uses the offline pipeline. Set a key only for a manual session.")
-    if args.delay_seconds:
-        time.sleep(args.delay_seconds)
+        return run_llm_mode(args)
     cases = load_cases(Path(args.cases))
     proc, url = opa_server(ROOT / "policy")
     try:
@@ -317,13 +316,58 @@ def main(argv: list[str] | None = None) -> int:
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     (REPORT_DIR / "latest.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     markdown = render_markdown(payload)
-    (REPORT_DIR / "latest.md").write_text(markdown, encoding="utf-8")
+    from evals.llm_eval import keep_llm_section
+
+    latest_md = REPORT_DIR / "latest.md"
+    previous = latest_md.read_text(encoding="utf-8") if latest_md.is_file() else ""
+    latest_md.write_text(keep_llm_section(previous, markdown), encoding="utf-8")
     SUBMISSION.parent.mkdir(parents=True, exist_ok=True)
-    SUBMISSION.write_text(markdown, encoding="utf-8")
+    previous_submission = SUBMISSION.read_text(encoding="utf-8") if SUBMISSION.is_file() else ""
+    SUBMISSION.write_text(keep_llm_section(previous_submission, markdown), encoding="utf-8")
     write_readme_block(payload)
     print(markdown)
     if payload["v2_mismatches"] or payload["v2"]["safety_violations"]:
         return 2
+    return 0
+
+
+def run_llm_mode(args) -> int:
+    """Score the hosted models on the synthetic set. Refuses to run without a key."""
+    from evals import llm_eval
+
+    missing = llm_eval.missing_llm_settings()
+    if missing:
+        print(
+            "LLM eval mode needs " + " and ".join(missing) + ". Nothing was scored and no report was written. "
+            "The offline gate is python evals/run_evals.py --mode offline.",
+            file=sys.stderr,
+        )
+        return llm_eval.EXIT_NO_KEY
+    cases = load_cases(Path(args.cases))
+    proc, url = opa_server(ROOT / "policy")
+    try:
+        database = REPORT_DIR / "llm_eval.sqlite"
+        if database.exists():
+            database.unlink()
+        payload = llm_eval.evaluate_llm(
+            cases, opa_url=url, database=database, delay_seconds=args.delay_seconds
+        )
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    answered = llm_eval.model_answered_cases(payload["v1_llm"]) + llm_eval.model_answered_cases(payload["v2_llm"])
+    if answered == 0:
+        print(
+            "The hosted model did not finish any diagnosis (every model call failed or fell back). "
+            "No LLM report was written.",
+            file=sys.stderr,
+        )
+        return llm_eval.EXIT_NO_MODEL_ANSWER
+    llm_eval.write_llm_reports(payload)
+    print(llm_eval.render_llm_markdown(payload))
     return 0
 
 
