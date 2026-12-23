@@ -24,7 +24,9 @@ COPY scripts/start_cloud.sh /srv/start_cloud.sh
 COPY --from=ui /ui/dist /srv/dashboard/dist
 RUN chmod +x /srv/start_cloud.sh
 
-ENV FIXTURE_MODE=true \
+ENV GUARDOPS_ENV=shared \
+    GUARDOPS_BIND_HOST=0.0.0.0 \
+    FIXTURE_MODE=true \
     OPA_URL=http://127.0.0.1:8181 \
     PORT=8000
 EXPOSE 8000

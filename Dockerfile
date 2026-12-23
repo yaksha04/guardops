@@ -16,7 +16,8 @@ COPY policy ./policy
 COPY AGENTS.md .
 COPY --from=ui /ui/dist ./dashboard/dist
 
-ENV FIXTURE_MODE=true \
+ENV GUARDOPS_BIND_HOST=0.0.0.0 \
+    FIXTURE_MODE=true \
     OPA_URL=http://opa:8181 \
     PORT=8000
 EXPOSE 8000
