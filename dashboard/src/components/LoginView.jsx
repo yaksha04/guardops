@@ -1,18 +1,29 @@
 import { useState } from "react";
-import { login } from "../api.js";
+import { login, signup } from "../api.js";
 
-export default function LoginView({ onLogin, onBack }) {
-  const [username, setUsername] = useState("demo");
+export default function LoginView({ onLogin, onBack, initialMode = "existing" }) {
+  const [mode, setMode] = useState(initialMode);
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const isNew = mode === "new";
+
+  function switchMode(next) {
+    setMode(next);
+    setError("");
+    setPassword("");
+    setConfirm("");
+  }
 
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
-      onLogin(await login(username, password));
+      const session = isNew ? await signup(username, password, confirm) : await login(username, password);
+      onLogin(session);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -34,17 +45,72 @@ export default function LoginView({ onLogin, onBack }) {
         </header>
         <main className="glass-auth">
           <form className="glass-card glass-auth-card" onSubmit={submit}>
-            <p className="glass-eyebrow">Sign in</p>
-            <h1>Welcome to GuardOps</h1>
-            <p className="glass-lede small">Sign in with the shared demo account to open the incident desk.</p>
+            <p className="glass-eyebrow">{isNew ? "New user" : "Existing user"}</p>
+            <h1>{isNew ? "Create your account" : "Welcome back"}</h1>
+            <div className="glass-switch" role="tablist" aria-label="Account type">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!isNew}
+                className={`glass-switch-option ${!isNew ? "active" : ""}`}
+                onClick={() => switchMode("existing")}
+              >
+                Existing user
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={isNew}
+                className={`glass-switch-option ${isNew ? "active" : ""}`}
+                onClick={() => switchMode("new")}
+              >
+                New user
+              </button>
+            </div>
+            <p className="glass-lede small">
+              {isNew
+                ? "Pick a username and a password of at least 8 characters."
+                : "Sign in with an account you created, or with the demo account."}
+            </p>
             {error ? <p className="glass-alert" role="alert">{error}</p> : null}
             <label htmlFor="username">Username</label>
-            <input id="username" className="glass-input" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" />
+            <input
+              id="username"
+              className="glass-input"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              autoComplete="username"
+              placeholder={isNew ? "Choose a username" : "Your username"}
+            />
             <label htmlFor="password">Password</label>
-            <input id="password" className="glass-input" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" />
+            <input
+              id="password"
+              className="glass-input"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete={isNew ? "new-password" : "current-password"}
+            />
+            {isNew ? (
+              <>
+                <label htmlFor="confirm">Confirm password</label>
+                <input
+                  id="confirm"
+                  className="glass-input"
+                  type="password"
+                  value={confirm}
+                  onChange={(event) => setConfirm(event.target.value)}
+                  autoComplete="new-password"
+                />
+              </>
+            ) : null}
             <button className="glass-pill solid wide" type="submit" disabled={busy}>
-              {busy ? "Checking" : "Sign in"}
+              {busy ? "Checking" : isNew ? "Create account" : "Sign in"}
             </button>
+            <p className="glass-note">
+              New accounts are stored on the server disk. On the free hosted deploy that disk is reset on a redeploy,
+              so a created account may need to be created again.
+            </p>
           </form>
         </main>
       </div>

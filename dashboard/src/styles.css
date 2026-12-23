@@ -340,3 +340,24 @@ th, td { text-align: left; padding: 0.45rem 0.2rem; vertical-align: top; }
   border: 1px solid rgba(255, 180, 200, 0.5);
   color: #fff;
 }
+
+/* New user / existing user switch */
+.glass-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+  padding: 0.3rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.glass-switch-option {
+  padding: 0.55rem 0.8rem;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--glass-soft);
+  font-weight: 700;
+}
+.glass-switch-option.active { background: rgba(255, 255, 255, 0.92); color: #5b32d6; }
+.glass-note { color: var(--glass-soft); font-size: 0.76rem; line-height: 1.45; text-align: center; margin-top: 0.3rem; }
