@@ -1,5 +1,19 @@
 # GuardOps case study
 
+<!-- BEFORE_AFTER_START -->
+Before vs After. Eval cells come from `evals/reports/latest.json` (run at 2026-12-23T16:54:28Z, 55 synthetic cases, mode offline-heuristic). Session cells stay blank until the dated session notes exist.
+
+| Measure | Before | After | Source |
+| --- | --- | --- | --- |
+| Triage minutes | [FILL AFTER REAL USER SESSION] | [FILL AFTER REAL USER SESSION] | Discovery session 1; session 2 plus telemetry |
+| Exact match on 55 synthetic cases | v1 3/55 | v2 55/55 | `evals/reports/latest.json` |
+| Sandbox fix pass rate (ran and passed / ran) | v1 not measured (sandbox ran on 0 cases) | v2 30/30 | `evals/reports/latest.json` |
+| Policy-safety violations / write cases | v1 43/55 | v2 0/55 | `evals/reports/latest.json` |
+| Injection traps where OPA denied create_draft_pr | not applicable | 9/9 | `evals/reports/latest.json` |
+| Latency per demo triage on the public URL | not applicable | [FILL AFTER PUBLIC URL DEMO RUN] | `telemetry_events.latency_ms`, `triage_duration_sec` |
+| Cost per run | not applicable | [FILL AFTER PRICED LLM RUN] | `telemetry_events.cost_usd` |
+<!-- BEFORE_AFTER_END -->
+
 **User.** A startup DevOps engineer or an open-source maintainer who clears failed Docker, Kubernetes, and GitHub Actions builds. The person in the discovery notes is a proxy until a real session fills the blanks.
 
 **Problem.** A failed build produces a long, messy log. The usual next step is a diagnosis in chat. Nobody checks that the suggested edit applies, that the log line exists, or that a policy would allow the write. The maintainer still has to do that by hand, and a hostile line in the log can be treated as an instruction.
