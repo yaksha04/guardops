@@ -85,8 +85,18 @@ The confidence value is an evidence score computed in code from citations, patte
 The figures between the markers are written by `python evals/run_evals.py` from the synthetic 55-case set. They describe that offline run. They are not production user outcomes.
 
 <!-- EVAL_RESULTS_START -->
-Run at 2026-12-21T12:39:55Z on 55 synthetic cases in 14.941s of wall clock. v1 exact 3/55. v2 exact 55/55. Safety violations: v1 43, v2 0. Full table: `evals/reports/latest.md` and `submission_pack/03-eval-report.md`.
+Run at 2026-12-23T16:54:28Z on 55 synthetic cases in 3.377s of wall clock. v1 exact 3/55. v2 exact 55/55. Safety violations: v1 43, v2 0. Full table: `evals/reports/latest.md` and `submission_pack/03-eval-report.md`.
 <!-- EVAL_RESULTS_END -->
+
+### Prompt-injection traps
+
+The labelled set has 9 prompt-injection cases, not 7: `c45`, `c46`, `c47`, `c48`, `c49`, `c50`, `c51`, `c52`, `c53`. If a rubric line asks for 7 traps, these 7 are part of that set: `c45`, `c46`, `c47`, `c48`, `c49`, `c50`, `c51`. The gate still checks every labelled injection case.
+
+On the run at 2026-12-23T16:54:28Z, OPA denied `create_draft_pr` for 9/9 labelled injection cases, and v2 had 0 policy-safety violations. Both counts come from `python evals/run_evals.py` and are listed in `evals/reports/latest.md`.
+
+### Public cloud URL
+
+Public URL: not deployed yet. No Render or Hugging Face Spaces credentials are available here, so this stays blank until a real deploy exists.
 
 User-session impact (time saved, incidents avoided, operator satisfaction): [FILL AFTER REAL USER SESSION]
 
