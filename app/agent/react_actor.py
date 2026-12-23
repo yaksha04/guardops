@@ -18,6 +18,7 @@ from app.agent.llm_client import LLMClient, LLMResponse
 from app.agent.patterns import PatternHit, diagnose
 from app.agent.schema import ActorFinish, Citation, Remediation, RootCause
 from app.config import Settings
+from app.telemetry import TelemetryStore
 from app.memory.incident_rag import tokenize
 from app.safety import ContractError, SafetyContract, branch_is_protected, load_contract
 from app.tools.broker import READ_ACTIONS, ActorContext, ToolBroker
@@ -57,10 +58,14 @@ class ReactActor:
         broker: ToolBroker,
         llm: LLMClient | None = None,
         contract: SafetyContract | None = None,
+        telemetry: TelemetryStore | None = None,
+        model_slot: str = "v2",
     ) -> None:
         self.settings = settings
         self.broker = broker
         self.llm = llm
+        self.telemetry = telemetry
+        self.model_slot = model_slot
         self.contract = contract if contract is not None else _try_contract()
 
     def run(self, ctx: ActorContext, triage_id: str) -> ActorResult:
@@ -73,7 +78,7 @@ class ReactActor:
         if ctx.injection or self.llm is None and not self.settings.llm_configured:
             result = self._heuristic(ctx, cap, triage_id)
         else:
-            client = self.llm or LLMClient(self.settings)
+            client = self.llm or LLMClient(self.settings, telemetry=self.telemetry)
             try:
                 result = self._llm(ctx, cap, triage_id, client)
             except Exception:
@@ -120,7 +125,7 @@ class ReactActor:
                 hit = _hit_for(ctx)
                 root, fix = _objects_from_hit(hit, ctx)
                 return ActorResult("llm_budget_fallback", steps, root, fix, hit.pattern_id)
-            response = client.chat(messages, model_slot="v2")
+            response = client.chat(messages, model_slot=self.model_slot)
             try:
                 parsed = _parse_action(response.text)
             except ValueError as exc:
