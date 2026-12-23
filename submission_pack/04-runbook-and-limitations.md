@@ -54,3 +54,25 @@ Stop OPA with the pid from the shell. Stop the API with Ctrl-C. `docker compose 
 - Docker sandbox mode is implemented and covered by the argv test. The default path is the local scratch directory so a laptop without a daemon still verifies the diff.
 - The 55-case score is an offline result on synthetic logs. It is not a field accuracy rate.
 - User-session impact: [FILL AFTER REAL USER SESSION]
+
+## Manual live draft PR against a sandbox repository
+
+The scripted tests in `tests/test_live_draft_pr.py` drive the live path with a fake HTTP transport. They do not call GitHub. A real draft has not been opened from this repository.
+
+To try one real draft by hand, use a throwaway sandbox repository that you own, never a shared or production repository:
+
+1. Create an empty sandbox repository, for example `<your-login>/guardops-sandbox`, with a `main` branch and a `requirements.txt`.
+2. Create a fine-grained token limited to that one repository, with Contents: read and write, and Pull requests: read and write.
+3. Set exactly these values in `.env` (do not commit `.env`):
+
+   ```
+   FIXTURE_MODE=false
+   GITHUB_TOKEN=<token for the sandbox repository only>
+   GITHUB_DEFAULT_OWNER=<your-login>
+   GITHUB_DEFAULT_REPO=guardops-sandbox
+   ```
+
+   Both `FIXTURE_MODE=false` and a non-empty `GITHUB_TOKEN` are required. With no token the tool stays on fixtures even when fixture mode is off.
+4. Start OPA and the API, sign in, run the dependency sample, and press Approve. The approve route re-checks the critic, the sandbox, and OPA, then mints a signed approval token. Without that token the MCP `create_draft_pr` tool refuses the write.
+5. The head branch is `guardops/<id>`. `main`, `master`, `production`, and `prod` are refused as head names even when fixture mode is off.
+6. Afterwards set `FIXTURE_MODE=true` and clear `GITHUB_TOKEN` again. The dashboard then opens the synthetic `/pull/synthetic` URL.
