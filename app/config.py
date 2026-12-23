@@ -90,8 +90,8 @@ def load_settings() -> Settings:
     return Settings(
         llm_api_base=os.environ.get("LLM_API_BASE", "https://api.groq.com/openai/v1").rstrip("/"),
         llm_api_key=os.environ.get("LLM_API_KEY", ""),
-        llm_model_v1=os.environ.get("LLM_MODEL_V1", "llama-3.1-8b-instant"),
-        llm_model_v2=os.environ.get("LLM_MODEL_V2", "llama-3.3-70b-versatile"),
+        llm_model_v1=os.environ.get("LLM_MODEL_V1", "openai/gpt-oss-20b"),
+        llm_model_v2=os.environ.get("LLM_MODEL_V2", "openai/gpt-oss-120b"),
         price_input_per_mtok=_optional_float("LLM_PRICE_INPUT_PER_MTOK"),
         price_output_per_mtok=_optional_float("LLM_PRICE_OUTPUT_PER_MTOK"),
         secret_key=os.environ.get("SECRET_KEY", "dev-only-change-me"),

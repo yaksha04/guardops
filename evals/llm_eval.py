@@ -80,6 +80,7 @@ class PacedClient:
                 "tokens_in": response.tokens_in,
                 "tokens_out": response.tokens_out,
                 "model": response.model,
+                "translated_tool_call": response.translated_tool_call,
             }
         )
         return response
@@ -111,6 +112,7 @@ def usage_summary(calls: list[dict], price_in: float | None, price_out: float | 
         "model_calls": len(calls),
         "model_calls_ok": len(ok_calls),
         "model_calls_failed": len(calls) - len(ok_calls),
+        "model_calls_translated_tool_call": sum(1 for call in ok_calls if call.get("translated_tool_call")),
         "tokens_in": tokens_in,
         "tokens_out": tokens_out,
         "cost_usd": compute_cost_usd(tokens_in, tokens_out, price_in, price_out),
