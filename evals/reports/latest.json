@@ -1,8 +1,8 @@
 {
-  "ran_at": "2026-12-23T16:54:28Z",
+  "ran_at": "2026-12-23T17:18:36Z",
   "cases": 55,
   "mode": "offline-heuristic",
-  "wall_clock_sec": 3.377462860997184,
+  "wall_clock_sec": 3.3174158870024257,
   "v1": {
     "name": "v1",
     "cases": 55,

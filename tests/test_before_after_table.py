@@ -23,7 +23,10 @@ def test_table_copies_report_counts_and_leaves_session_cells_blank() -> None:
     assert f"v2 {rate['ran_and_passed']}/{rate['ran']}" in table
     assert "[FILL AFTER REAL USER SESSION]" in table
     assert "[FILL AFTER PRICED LLM RUN]" in table
-    assert "[FILL AFTER PUBLIC URL DEMO RUN]" in table
+    recorded = json.loads((ROOT / "submission_pack" / "public-demo-telemetry.json").read_text())
+    first = recorded["telemetry_events"][0]
+    assert f"{first['latency_ms']} ms" in table
+    assert "[FILL AFTER PUBLIC URL DEMO RUN]" not in table
 
 
 def test_session_minutes_ignore_placeholders() -> None:

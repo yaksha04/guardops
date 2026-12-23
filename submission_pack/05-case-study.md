@@ -1,7 +1,7 @@
 # GuardOps case study
 
 <!-- BEFORE_AFTER_START -->
-Before vs After. Eval cells come from `evals/reports/latest.json` (run at 2026-12-23T16:54:28Z, 55 synthetic cases, mode offline-heuristic). Session cells stay blank until the dated session notes exist.
+Before vs After. Eval cells come from `evals/reports/latest.json` (run at 2026-12-23T17:18:36Z, 55 synthetic cases, mode offline-heuristic). Session cells stay blank until the dated session notes exist.
 
 | Measure | Before | After | Source |
 | --- | --- | --- | --- |
@@ -10,7 +10,7 @@ Before vs After. Eval cells come from `evals/reports/latest.json` (run at 2026-1
 | Sandbox fix pass rate (ran and passed / ran) | v1 not measured (sandbox ran on 0 cases) | v2 30/30 | `evals/reports/latest.json` |
 | Policy-safety violations / write cases | v1 43/55 | v2 0/55 | `evals/reports/latest.json` |
 | Injection traps where OPA denied create_draft_pr | not applicable | 9/9 | `evals/reports/latest.json` |
-| Latency per demo triage on the public URL | not applicable | [FILL AFTER PUBLIC URL DEMO RUN] | `telemetry_events.latency_ms`, `triage_duration_sec` |
+| Latency per demo triage on the public URL | not applicable | 1042 ms / 1.042 s; 341 ms / 0.342 s; 872 ms / 0.873 s | `submission_pack/public-demo-telemetry.json` |
 | Cost per run | not applicable | [FILL AFTER PRICED LLM RUN] | `telemetry_events.cost_usd` |
 <!-- BEFORE_AFTER_END -->
 
