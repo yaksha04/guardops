@@ -51,7 +51,7 @@ Stop OPA with the pid from the shell. Stop the API with Ctrl-C. `docker compose 
 - Citations of a windowed log name the original line of the pasted log. The dashboard also shows the window line when the two differ. The critic checks the excerpt against the source line that the window kept.
 - Demo login is one shared password. It is not SSO.
 - Fixture mode does not push to GitHub. Live mode needs `FIXTURE_MODE=false`, a token, and an OPA allow. It still opens a draft, not a merge.
-- Docker sandbox mode is implemented and covered by the argv test. The default path is the local scratch directory so a laptop without a daemon still verifies the diff.
+- Docker sandbox mode is implemented. The default path is the local scratch directory so a laptop without a daemon still verifies the diff. The CI job docker-sandbox runs one dependency patch with SANDBOX_USE_DOCKER semantics (use_docker=True) and fails if --network=none or the memory cap is missing from the docker run argv. Without Docker that job prints SKIP and does not substitute the local sandbox.
 - The 55-case score is an offline result on synthetic logs. It is not a field accuracy rate.
 - User-session impact: [FILL AFTER REAL USER SESSION]
 
