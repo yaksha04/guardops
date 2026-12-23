@@ -84,4 +84,4 @@ User-session impact (time saved, incidents avoided, operator satisfaction): [FIL
 
 ## Layout
 
-`AGENTS.md` holds the safety contract. `policy/` is the OPA bundle. `evals/cases_v1.jsonl` is the labelled set. `submission_pack/` is the handover pack. See `submission_pack/04-runbook-and-limitations.md` for operations and known limits.
+`AGENTS.md` holds the safety contract. `policy/` is the OPA bundle. `evals/cases_v1.jsonl` is the labelled set. `submission_pack/` is the handover pack. See `submission_pack/04-runbook-and-limitations.md` for operations and known limits. `submission_pack/09-session-runbook.md` is how to run the two discovery sessions and copy only stored telemetry.
