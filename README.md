@@ -123,3 +123,9 @@ User-session impact (time saved, incidents avoided, operator satisfaction): [FIL
 ## Layout
 
 `AGENTS.md` holds the safety contract. `policy/` is the OPA bundle. `evals/cases_v1.jsonl` is the labelled set. `submission_pack/` is the handover pack. See `submission_pack/04-runbook-and-limitations.md` for operations and known limits. `submission_pack/09-session-runbook.md` is how to run the two discovery sessions and copy only stored telemetry.
+
+### CI/CD
+
+`.github/workflows/eval-gate.yml` runs on every push and pull request: dashboard build, pytest, OPA tests, the offline 55-case gate, `docker compose build`, the networkless Docker sandbox check, and a `Dockerfile.cloud` build.
+
+On a push to `main`, the `verify-live-deploy` job runs after those checks pass. Render is set to auto-deploy `main` for `guardops-yaksha04`, so the workflow does not start a second deploy. The job waits up to 15 minutes for `https://guardops-yaksha04.onrender.com/health` to report ok and for the live dashboard bundle to match the bundle built from that commit, and fails if the live site is unhealthy or still serves an older commit.
