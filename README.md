@@ -56,7 +56,7 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. Vite proxies `/api` and `/health` to the API, so the session cookie stays on the dashboard origin. `npm run build` writes `dashboard/dist`, and FastAPI then serves that build at `http://127.0.0.1:8000/`.
 
-Sign in with the demo user from `.env` (`demo` / `demo-pass` unless you changed it). Leave `LLM_API_KEY` empty to use the offline heuristic actor. The Jinja pages remain at `/login` and `/triage`. Set `LLM_API_BASE`, `LLM_API_KEY`, `LLM_MODEL_V1`, and `LLM_MODEL_V2` to use a free-tier OpenAI-compatible gateway such as Groq.
+The public URL opens on a landing page. **Sign in** offers **Existing user** (an account you created, or the demo user from `.env`: `demo` / `demo-pass` unless you changed it) and **New user** (create an account with a username and a password of at least 8 characters). New accounts are stored in the SQLite file at `DATABASE_PATH` as PBKDF2-HMAC-SHA256 hashes with a random salt; plaintext passwords are never stored. The free Render disk is ephemeral, so accounts stored there can disappear when the service redeploys or restarts. The demo account comes from environment variables and keeps working. Leave `LLM_API_KEY` empty to use the offline heuristic actor. The Jinja pages remain at `/login` and `/triage`. Set `LLM_API_BASE`, `LLM_API_KEY`, `LLM_MODEL_V1`, and `LLM_MODEL_V2` to use a free-tier OpenAI-compatible gateway such as Groq.
 
 Run the checks:
 

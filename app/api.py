@@ -29,13 +29,11 @@ def register_api(app: FastAPI) -> None:
         settings = request.app.state.settings
         username = str(body.get("username", ""))
         password = str(body.get("password", ""))
-        if not (passwords_match(username, settings.demo_username) and passwords_match(password, settings.demo_password)):
+        username = username.strip()
+        demo_ok = passwords_match(username, settings.demo_username) and passwords_match(password, settings.demo_password)
+        if not demo_ok and not request.app.state.users.verify(username, password):
             return JSONResponse({"error": "Unknown username or password."}, status_code=401)
-        token = new_session(settings, settings.demo_username)
-        issued = read_session(settings, token)
-        response = JSONResponse(
-            {"authenticated": True, "user": settings.demo_username, "csrf": issued["csrf"] if issued else ""}
-        )
+        return _issue_session(settings, username if not demo_ok else settings.demo_username)
         response.set_cookie(
             COOKIE,
             token,
@@ -45,6 +43,21 @@ def register_api(app: FastAPI) -> None:
             max_age=settings.session_max_age_sec,
         )
         return response
+
+    @app.post("/api/signup")
+    async def signup(request: Request):
+        body = await _body(request)
+        settings = request.app.state.settings
+        username = str(body.get("username", ""))
+        password = str(body.get("password", ""))
+        confirm = body.get("confirm")
+        if confirm is not None and str(confirm) != password:
+            return JSONResponse({"error": "The two passwords do not match."}, status_code=400)
+        error = request.app.state.users.create(username, password, reserved=settings.demo_username)
+        if error:
+            status = 409 if "already taken" in error else 400
+            return JSONResponse({"error": error}, status_code=status)
+        return _issue_session(settings, username.strip(), status_code=201)
 
     @app.post("/api/logout")
     async def logout(request: Request):
@@ -141,3 +154,21 @@ def _services(request: Request) -> dict:
     }
 
 
+
+
+def _issue_session(settings, username: str, status_code: int = 200) -> JSONResponse:
+    token = new_session(settings, username)
+    issued = read_session(settings, token)
+    response = JSONResponse(
+        {"authenticated": True, "user": username, "csrf": issued["csrf"] if issued else ""},
+        status_code=status_code,
+    )
+    response.set_cookie(
+        COOKIE,
+        token,
+        httponly=True,
+        samesite="lax",
+        secure=settings.cookie_secure,
+        max_age=settings.session_max_age_sec,
+    )
+    return response

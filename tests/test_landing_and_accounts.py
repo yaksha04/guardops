@@ -49,3 +49,64 @@ def test_signin_route_serves_the_dashboard_build(client: TestClient) -> None:
 def test_landing_does_not_require_a_session(client: TestClient) -> None:
     assert client.get("/").status_code == 200
     assert client.get("/api/samples").status_code == 401
+
+
+def _cookie_flags(response) -> str:
+    return response.headers.get("set-cookie", "").lower()
+
+
+def test_new_user_can_sign_up_and_then_sign_in(client: TestClient, tmp_path: Path) -> None:
+    created = client.post("/api/signup", json={"username": "alice", "password": "correct-horse", "confirm": "correct-horse"})
+    assert created.status_code == 201
+    assert created.json()["authenticated"] is True
+    assert created.json()["user"] == "alice"
+    assert "httponly" in _cookie_flags(created)
+    assert "samesite=lax" in _cookie_flags(created)
+    session = client.get("/api/session")
+    assert session.status_code == 200
+    assert session.json()["user"] == "alice"
+    assert client.get("/api/samples").status_code == 200
+
+    client.cookies.clear()
+    assert client.get("/api/session").status_code == 401
+    again = client.post("/api/login", json={"username": "alice", "password": "correct-horse"})
+    assert again.status_code == 200
+    assert client.get("/api/session").json()["user"] == "alice"
+
+    stored = (tmp_path / "accounts.sqlite").read_bytes()
+    assert b"correct-horse" not in stored
+
+
+def test_demo_account_still_signs_in(client: TestClient) -> None:
+    signed = client.post("/api/login", json={"username": "demo", "password": "demo-pass"})
+    assert signed.status_code == 200
+    assert client.get("/api/session").json()["user"] == "demo"
+
+
+def test_wrong_password_is_refused(client: TestClient) -> None:
+    client.post("/api/signup", json={"username": "bob", "password": "long-enough-pw"})
+    client.cookies.clear()
+    refused = client.post("/api/login", json={"username": "bob", "password": "wrong-password"})
+    assert refused.status_code == 401
+    assert client.get("/api/session").status_code == 401
+    unknown = client.post("/api/login", json={"username": "nobody", "password": "whatever-pw"})
+    assert unknown.status_code == 401
+
+
+def test_signup_rejects_duplicate_empty_and_short_password(client: TestClient) -> None:
+    assert client.post("/api/signup", json={"username": "carol", "password": "long-enough-pw"}).status_code == 201
+    duplicate = client.post("/api/signup", json={"username": "carol", "password": "another-long-pw"})
+    assert duplicate.status_code == 409
+    reserved = client.post("/api/signup", json={"username": "demo", "password": "another-long-pw"})
+    assert reserved.status_code == 409
+    empty = client.post("/api/signup", json={"username": "   ", "password": "long-enough-pw"})
+    assert empty.status_code == 400
+    short = client.post("/api/signup", json={"username": "dave", "password": "short"})
+    assert short.status_code == 400
+    mismatch = client.post("/api/signup", json={"username": "erin", "password": "long-enough-pw", "confirm": "different-pw"})
+    assert mismatch.status_code == 400
+
+
+def test_forged_session_is_rejected(client: TestClient) -> None:
+    client.cookies.set("guardops_session", "not-a-signed-token")
+    assert client.get("/api/session").status_code == 401

@@ -65,3 +65,10 @@ export function approveTriage(csrf, triageId) {
     body: JSON.stringify({ csrf }),
   });
 }
+
+export function signup(username, password, confirm) {
+  return request("/api/signup", {
+    method: "POST",
+    body: JSON.stringify({ username, password, confirm }),
+  });
+}

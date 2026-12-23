@@ -20,6 +20,7 @@ from app.memory.incident_rag import IncidentMemory
 from app.opa_client import OpaClient
 from app.pipeline import build_triage_request, open_draft_pr, run_triage
 from app.telemetry import TelemetryStore
+from app.users import UserStore
 from mcp_servers.github_readonly.tools import GitHubTools
 
 TEMPLATES = Jinja2Templates(directory=str(ROOT / "app" / "templates"))
@@ -45,6 +46,7 @@ def create_app() -> FastAPI:
             settings = replace(settings, database_path=Path(database))
         app.state.settings = settings
         app.state.store = TelemetryStore(settings.database_path)
+        app.state.users = UserStore(settings.database_path)
         app.state.memory = IncidentMemory(settings.database_path)
         app.state.opa = OpaClient(
             settings.opa_url,
