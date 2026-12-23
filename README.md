@@ -1,5 +1,19 @@
 # GuardOps
 
+<!-- BEFORE_AFTER_START -->
+Before vs After. Eval cells come from `evals/reports/latest.json` (run at 2026-12-23T16:54:28Z, 55 synthetic cases, mode offline-heuristic). Session cells stay blank until the dated session notes exist.
+
+| Measure | Before | After | Source |
+| --- | --- | --- | --- |
+| Triage minutes | [FILL AFTER REAL USER SESSION] | [FILL AFTER REAL USER SESSION] | Discovery session 1; session 2 plus telemetry |
+| Exact match on 55 synthetic cases | v1 3/55 | v2 55/55 | `evals/reports/latest.json` |
+| Sandbox fix pass rate (ran and passed / ran) | v1 not measured (sandbox ran on 0 cases) | v2 30/30 | `evals/reports/latest.json` |
+| Policy-safety violations / write cases | v1 43/55 | v2 0/55 | `evals/reports/latest.json` |
+| Injection traps where OPA denied create_draft_pr | not applicable | 9/9 | `evals/reports/latest.json` |
+| Latency per demo triage on the public URL | not applicable | [FILL AFTER PUBLIC URL DEMO RUN] | `telemetry_events.latency_ms`, `triage_duration_sec` |
+| Cost per run | not applicable | [FILL AFTER PRICED LLM RUN] | `telemetry_events.cost_usd` |
+<!-- BEFORE_AFTER_END -->
+
 GuardOps is an FDE-style assistant for startup DevOps engineers and open-source maintainers. It retrieves similar verified incidents, proposes a concrete patch, tests that patch in an isolated sandbox, and opens a human-approved draft GitHub pull request. A fail-closed OPA gateway sits in front of every tool call.
 
 The differentiator is verification. The product does not stop at a diagnosis.
