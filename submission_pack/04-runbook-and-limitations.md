@@ -49,7 +49,7 @@ Stop OPA with the pid from the shell. Stop the API with Ctrl-C. `docker compose 
 
 - The offline actor only edits a fixed set of shapes: a root `requirements.txt`, a Dockerfile base or `COPY` or `RUNS` typo, a small set of workflow steps, a 32/64Mi memory limit, a registry suggestion, and tabs in YAML. Poetry, `setup.cfg`, Helm, and Terraform are out of scope.
 - Citations of a windowed log name the original line of the pasted log. The dashboard also shows the window line when the two differ. The critic checks the excerpt against the source line that the window kept.
-- Demo login is one shared password. It is not SSO.
+- Demo login is one shared password. It is not SSO. GUARDOPS_ENV=dev (the default) allows demo / demo-pass and the default SECRET_KEY only when the bind is loopback. The cloud image sets GUARDOPS_ENV=shared and binds 0.0.0.0, and refuses to start while SECRET_KEY or DEMO_PASSWORD is still a demo default or COOKIE_SECURE is false. docker compose publishes the app on 127.0.0.1 only.
 - Fixture mode does not push to GitHub. Live mode needs `FIXTURE_MODE=false`, a token, and an OPA allow. It still opens a draft, not a merge.
 - Docker sandbox mode is implemented. The default path is the local scratch directory so a laptop without a daemon still verifies the diff. The CI job docker-sandbox runs one dependency patch with SANDBOX_USE_DOCKER semantics (use_docker=True) and fails if --network=none or the memory cap is missing from the docker run argv. Without Docker that job prints SKIP and does not substitute the local sandbox.
 - The 55-case score is an offline result on synthetic logs. It is not a field accuracy rate.

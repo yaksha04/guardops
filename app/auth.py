@@ -54,3 +54,29 @@ def csrf_ok(session: dict | None, submitted: str) -> bool:
 
 def _serializer(settings: Settings) -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(settings.secret_key, salt=_SALT)
+
+
+DEFAULT_SECRET = "dev-only-change-me"
+DEFAULT_DEMO_PASSWORD = "demo-pass"
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def shared_deploy_problems(settings: Settings) -> list[str]:
+    """Reasons the demo defaults must not serve a shared deploy. Empty means fine.
+
+    GUARDOPS_ENV=dev (the default) allows the demo password and the default
+    signing secret only when the server binds a loopback address. Any other
+    GUARDOPS_ENV, or a non-loopback bind such as 0.0.0.0 in a container, needs
+    its own SECRET_KEY and its own DEMO_PASSWORD.
+    """
+    problems = []
+    loopback = settings.bind_host in _LOOPBACK_HOSTS
+    if settings.guardops_env == "dev" and loopback:
+        return problems
+    if settings.secret_key == DEFAULT_SECRET:
+        problems.append("SECRET_KEY is the default dev-only-change-me")
+    if settings.demo_password == DEFAULT_DEMO_PASSWORD:
+        problems.append("DEMO_PASSWORD is the default demo-pass")
+    if settings.guardops_env != "dev" and not settings.cookie_secure:
+        problems.append("COOKIE_SECURE is false outside GUARDOPS_ENV=dev")
+    return problems

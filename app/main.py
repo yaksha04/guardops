@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.api import register_api
-from app.auth import COOKIE, csrf_ok, new_session, passwords_match, read_session
+from app.auth import COOKIE, csrf_ok, new_session, passwords_match, read_session, shared_deploy_problems
 from app.config import ROOT, load_settings
 from app.fixtures.samples import SAMPLES
 from app.memory.incident_rag import IncidentMemory
@@ -32,6 +32,14 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         settings = load_settings()
+        problems = shared_deploy_problems(settings)
+        if problems:
+            raise RuntimeError(
+                "Refusing to start a shared deploy with demo defaults: "
+                + "; ".join(problems)
+                + ". Set SECRET_KEY and DEMO_PASSWORD, and COOKIE_SECURE=true, "
+                "or run with GUARDOPS_ENV=dev on 127.0.0.1 only."
+            )
         database = getattr(app.state, "database_path", None)
         if database is not None:
             settings = replace(settings, database_path=Path(database))

@@ -15,4 +15,5 @@ for _ in range(50):
 else:
     raise SystemExit("OPA did not become healthy")
 PY
-exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}"
+export GUARDOPS_BIND_HOST="${GUARDOPS_BIND_HOST:-0.0.0.0}"
+exec uvicorn app.main:app --host "$GUARDOPS_BIND_HOST" --port "${PORT:-8000}"

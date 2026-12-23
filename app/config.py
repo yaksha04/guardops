@@ -71,6 +71,8 @@ class Settings:
     sandbox_memory: str
     sandbox_docker_image: str
     session_max_age_sec: int = 8 * 60 * 60
+    guardops_env: str = "dev"
+    bind_host: str = "127.0.0.1"
 
     @property
     def llm_configured(self) -> bool:
@@ -108,4 +110,6 @@ def load_settings() -> Settings:
         sandbox_use_docker=_flag("SANDBOX_USE_DOCKER", False),
         sandbox_memory=os.environ.get("SANDBOX_MEMORY", "256m"),
         sandbox_docker_image=os.environ.get("SANDBOX_DOCKER_IMAGE", "python:3.11-alpine"),
+        guardops_env=os.environ.get("GUARDOPS_ENV", "dev").strip().lower() or "dev",
+        bind_host=os.environ.get("GUARDOPS_BIND_HOST", "127.0.0.1").strip() or "127.0.0.1",
     )
