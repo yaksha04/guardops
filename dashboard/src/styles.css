@@ -615,3 +615,8 @@ html, body { background: #05080f; }
 }
 .glass-note { color: #cfd8e8; }
 .glass-page .boot-card { color: #f5f7fb; }
+
+/* Minimal landing page */
+.glass-minimal { display: grid; }
+.glass-minimal .glass-shell { width: 100%; min-height: calc(100vh - 2.5rem); grid-template-rows: auto 1fr; }
+.glass-minimal-hero { align-self: center; margin: 2rem 0 4rem; }

@@ -31,8 +31,10 @@ def test_dashboard_source_has_a_public_landing_page() -> None:
     app = (SRC / "App.jsx").read_text(encoding="utf-8")
     assert "LandingPage" in app
     assert "Sign in" in landing
-    for phrase in ("PII scrubbing", "Incident Memory", "critic", "Sandbox verifier", "OPA", "draft PR"):
-        assert phrase in landing
+    # The landing page is deliberately minimal: a short explanation and Sign in.
+    assert "draft pull request" in landing
+    assert "How it works" not in landing
+    assert "glass-grid" not in landing
     assert "FILL AFTER" not in landing
 
 
