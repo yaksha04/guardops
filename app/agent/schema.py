@@ -33,6 +33,10 @@ class Citation(BaseModel):
     kind: CitationKind
     ref: str = Field(min_length=1, max_length=200)
     excerpt: str = Field(min_length=1, max_length=300)
+    # For a log_line citation of a windowed log: the 1-based line in the windowed
+    # text the actor saw. `ref` then holds the original line as `L<original>`.
+    # None when the log was not windowed or the numbers are the same.
+    window_line: int | None = Field(default=None, ge=1)
 
 
 class RootCause(BaseModel):

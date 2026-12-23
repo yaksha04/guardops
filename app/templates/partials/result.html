@@ -18,7 +18,7 @@
     <h3>Citations</h3>
     <ul>
       {% for citation in triage.root_cause.citations %}
-      <li><code>{{ citation.kind }} {{ citation.ref }}</code> {{ citation.excerpt }}</li>
+      <li><code>{{ citation.kind }} {{ citation.ref }}</code>{% if citation.window_line and citation.ref != 'L' ~ citation.window_line %} <small>(line {{ citation.window_line }} of the windowed log)</small>{% endif %} {{ citation.excerpt }}</li>
       {% endfor %}
     </ul>
   </div>

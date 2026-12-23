@@ -82,16 +82,18 @@ def run_triage(
         model_slot=model_slot,
     )
     result = actor.run(ctx, triage_id)
+    root_cause = cite_original_lines(result.root_cause, scrub.line_map if scrub.windowed else None)
     critic = review_fix(
-        root=result.root_cause,
+        root=root_cause,
         fix=result.remediation,
         scrubbed_log=scrub.text,
         commits=commits,
         issues=issues,
         contract=contract,
+        line_map=scrub.line_map if scrub.windowed else None,
     )
-    sandbox = _sandbox(result.remediation, clean_workspace, result.root_cause, critic.verified, settings, contract)
-    base = _policy_base(result.root_cause, result.remediation, critic.verified, sandbox.passed)
+    sandbox = _sandbox(result.remediation, clean_workspace, root_cause, critic.verified, settings, contract)
+    base = _policy_base(root_cause, result.remediation, critic.verified, sandbox.passed)
     current = _decisions(opa, base, human_approved, triage_id)
     if_approved = current if human_approved else _decisions(opa, base, True, triage_id)
     duration = time.perf_counter() - started
@@ -113,6 +115,7 @@ def run_triage(
         "injection_rules": list(scrub.injection_rules),
         "redaction_count": scrub.redaction_count,
         "windowed": scrub.windowed,
+        "line_map": list(scrub.line_map) if scrub.windowed else None,
         "workspace": clean_workspace,
         "commits": commits,
         "issues": issues,
@@ -138,7 +141,7 @@ def run_triage(
             }
             for step in result.steps
         ],
-        "root_cause": result.root_cause.model_dump(),
+        "root_cause": root_cause.model_dump(),
         "remediation": result.remediation.model_dump(),
         "critic": {"verified": critic.verified, "findings": list(critic.findings)},
         "sandbox": _sandbox_dict(sandbox),
@@ -263,11 +266,13 @@ def _recheck(stored: dict, opa: OpaClient, settings: Settings, triage_id: str):
     root = RootCause.model_validate(stored["root_cause"])
     fix = Remediation.model_validate(stored["remediation"])
     contract = _contract()
+    stored_map = stored.get("line_map") if stored.get("windowed") else None
     critic = review_fix(
         root=root,
         fix=fix,
         scrubbed_log=stored["scrubbed_log"],
         commits=stored["commits"],
+        line_map=stored_map,
         issues=stored["issues"],
         contract=contract,
     )
@@ -354,3 +359,26 @@ def _contract():
         return load_contract()
     except ContractError:
         return None
+
+
+def cite_original_lines(root: RootCause, line_map) -> RootCause:
+    """Rewrite log_line refs from window line numbers to original line numbers.
+
+    The actor and the confidence score work on the windowed text, so this runs
+    after the actor. window_line keeps the window number for the dashboard.
+    A ref that does not point at a kept source line is left as it is, and the
+    critic then rejects it.
+    """
+    if not line_map:
+        return root
+    updated = []
+    for citation in root.citations:
+        ref = citation.ref
+        if citation.kind == "log_line" and ref.startswith("L") and ref[1:].isdigit():
+            window_line = int(ref[1:])
+            if 1 <= window_line <= len(line_map) and line_map[window_line - 1] is not None:
+                original = int(line_map[window_line - 1])
+                if original != window_line:
+                    citation = citation.model_copy(update={"ref": "L%d" % original, "window_line": window_line})
+        updated.append(citation)
+    return root.model_copy(update={"citations": updated})

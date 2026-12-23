@@ -48,7 +48,7 @@ Stop OPA with the pid from the shell. Stop the API with Ctrl-C. `docker compose 
 ## Known limitations
 
 - The offline actor only edits a fixed set of shapes: a root `requirements.txt`, a Dockerfile base or `COPY` or `RUNS` typo, a small set of workflow steps, a 32/64Mi memory limit, a registry suggestion, and tabs in YAML. Poetry, `setup.cfg`, Helm, and Terraform are out of scope.
-- Citations use the windowed log. A line number is not the line number in the original 10,000-line file.
+- Citations of a windowed log name the original line of the pasted log. The dashboard also shows the window line when the two differ. The critic checks the excerpt against the source line that the window kept.
 - Demo login is one shared password. It is not SSO.
 - Fixture mode does not push to GitHub. Live mode needs `FIXTURE_MODE=false`, a token, and an OPA allow. It still opens a draft, not a merge.
 - Docker sandbox mode is implemented and covered by the argv test. The default path is the local scratch directory so a laptop without a daemon still verifies the diff.

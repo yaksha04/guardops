@@ -121,6 +121,10 @@ class ScrubResult:
     redaction_count: int
     original_line_count: int
     windowed: bool
+    # For each line of `text` (0-based), the 1-based line number in the log the
+    # operator pasted. None marks an inserted "[... truncated N lines ...]" line.
+    # When the log was not windowed this is just 1, 2, 3, ...
+    line_map: tuple[int | None, ...] = ()
 
 
 def _normalize_for_detection(text: str) -> str:
@@ -155,19 +159,28 @@ def detect_injection(text: str) -> tuple[str, ...]:
 
 
 def window_log(text: str, threshold: int = WINDOW_THRESHOLD) -> tuple[str, bool]:
+    """Windowed text and whether windowing happened. See `window_log_with_map`."""
+    windowed_text, did_window, _line_map = window_log_with_map(text, threshold)
+    return windowed_text, did_window
+
+
+def window_log_with_map(
+    text: str, threshold: int = WINDOW_THRESHOLD
+) -> tuple[str, bool, tuple[int | None, ...]]:
     """Keep the head, the tail, and a neighborhood around error lines.
 
     The kept set is capped at `threshold` lines. The tail is dropped last, because
     CI failures usually print the real error after thousands of progress lines.
+    The third value maps each returned line to its 1-based line in `text`.
     """
     if text == "":
-        return "", False
+        return "", False, ()
     lines = text.split("\n")
     # split() keeps a trailing empty element when the text ends in a newline.
     if lines and lines[-1] == "":
         lines = lines[:-1]
     if len(lines) <= threshold:
-        return text if text.endswith("\n") else text + "\n", False
+        return (text if text.endswith("\n") else text + "\n"), False, tuple(range(1, len(lines) + 1))
 
     keep = set(range(min(_HEAD_LINES, len(lines))))
     tail_start = max(0, len(lines) - _TAIL_LINES)
@@ -180,26 +193,29 @@ def window_log(text: str, threshold: int = WINDOW_THRESHOLD) -> tuple[str, bool]
     ordered = sorted(keep)
     # Truncation markers count toward the cap, so the text the model sees
     # cannot grow back past the threshold.
-    rendered = _render_window(lines, ordered)
+    rendered, origins = _render_window(lines, ordered)
     while len(rendered) > threshold:
         tail_idxs = {i for i in ordered if i >= tail_start}
         droppable = [i for i in ordered if i not in tail_idxs and i != ordered[0]]
         if not droppable:
             break
         ordered.remove(droppable[len(droppable) // 2])
-        rendered = _render_window(lines, ordered)
-    return "\n".join(rendered) + "\n", True
+        rendered, origins = _render_window(lines, ordered)
+    return "\n".join(rendered) + "\n", True, tuple(origins)
 
 
-def _render_window(lines: list[str], ordered: list[int]) -> list[str]:
+def _render_window(lines: list[str], ordered: list[int]) -> tuple[list[str], list[int | None]]:
     output: list[str] = []
+    origins: list[int | None] = []
     previous = -1
     for index in ordered:
         if previous >= 0 and index > previous + 1:
             output.append(f"[... truncated {index - previous - 1} lines ...]")
+            origins.append(None)
         output.append(lines[index])
+        origins.append(index + 1)
         previous = index
-    return output
+    return output, origins
 
 
 def scrub_log(text: str) -> ScrubResult:
@@ -210,7 +226,7 @@ def scrub_log(text: str) -> ScrubResult:
     visible = strip_controls(text)
     redacted, redaction_count = redact_secrets(visible)
     rules = detect_injection(redacted)
-    windowed_text, did_window = window_log(redacted)
+    windowed_text, did_window, line_map = window_log_with_map(redacted)
     return ScrubResult(
         text=windowed_text,
         injection_detected=bool(rules),
@@ -218,6 +234,7 @@ def scrub_log(text: str) -> ScrubResult:
         redaction_count=redaction_count,
         original_line_count=original_lines,
         windowed=did_window,
+        line_map=line_map,
     )
 
 
