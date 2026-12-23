@@ -513,3 +513,105 @@ th, td { text-align: left; padding: 0.45rem 0.2rem; vertical-align: top; }
 @media (max-width: 640px) {
   .ops-stats, .ops-grid, .ops .result-head { grid-template-columns: 1fr; }
 }
+
+/* Navy, black, and silver glassmorphism. Overrides the purple palette above. */
+html, body { background: #05080f; }
+
+.glass-page {
+  --glass-ink: #f5f7fb;
+  --glass-soft: #dbe2ee;
+  position: relative;
+  isolation: isolate;
+  color: var(--glass-ink);
+  background-color: #05080f;
+  background-image:
+    radial-gradient(ellipse at 15% 10%, rgba(120, 150, 210, 0.28), transparent 45%),
+    radial-gradient(ellipse at 85% 35%, rgba(70, 100, 170, 0.26), transparent 45%),
+    radial-gradient(ellipse at 50% 100%, rgba(160, 175, 205, 0.16), transparent 50%),
+    linear-gradient(160deg, #05070c 0%, #0a1630 35%, #0f2147 60%, #0a1226 82%, #04060a 100%);
+  background-attachment: scroll;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.glass-card, .glass-nav {
+  background: linear-gradient(145deg, rgba(28, 44, 78, 0.72), rgba(8, 12, 22, 0.78));
+  border: 1px solid rgba(214, 222, 236, 0.42);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(170, 182, 204, 0.18);
+}
+
+.glass-nav { border-color: rgba(226, 232, 242, 0.5); }
+.glass-brand { color: #f5f7fb; }
+.glass-logo {
+  background: linear-gradient(145deg, #f8fafc, #aab4c6 55%, #e6ebf3);
+  color: #0a1630;
+  box-shadow: 0 0 10px rgba(220, 228, 240, 0.45);
+}
+.glass-links a { color: #dbe2ee; }
+.glass-links a:hover { color: #ffffff; }
+
+.glass-pill {
+  border: 1px solid rgba(222, 229, 240, 0.6);
+  background: linear-gradient(145deg, rgba(60, 80, 120, 0.55), rgba(14, 20, 34, 0.7));
+  color: #f5f7fb;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.glass-pill:hover { background: linear-gradient(145deg, rgba(80, 104, 150, 0.65), rgba(20, 28, 46, 0.8)); }
+.glass-pill.solid {
+  background: linear-gradient(135deg, #ffffff 0%, #c9d1de 45%, #f3f5f9 70%, #aeb8c9 100%);
+  color: #07101f;
+  border-color: rgba(255, 255, 255, 0.8);
+  box-shadow: 0 0 16px rgba(214, 222, 236, 0.35), inset 0 1px 0 #ffffff;
+}
+.glass-pill.solid:hover { background: linear-gradient(135deg, #ffffff, #dde3ec 50%, #ffffff); }
+.glass-pill.ghost { background: transparent; }
+
+.glass-eyebrow { color: #cfd8e8; }
+.glass-lede, .glass-feature p, .glass-foot { color: #dbe2ee; }
+.glass-hero h1, .glass-card h2, .glass-feature h3, .glass-auth-card h1 { color: #f8fafc; }
+.glass-hero h1 {
+  background: linear-gradient(180deg, #ffffff 0%, #e3e8f0 55%, #b9c3d4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: #f8fafc;
+}
+
+.glass-steps li {
+  background: rgba(10, 18, 36, 0.62);
+  border: 1px solid rgba(210, 219, 234, 0.32);
+  color: #dbe2ee;
+}
+.glass-steps strong { color: #f8fafc; }
+.glass-step-no {
+  background: linear-gradient(145deg, #f4f6fa, #aeb8c9);
+  color: #07101f;
+}
+
+.glass-auth-card label { color: #e3e8f1; }
+.glass-input {
+  border: 1px solid rgba(214, 222, 236, 0.5);
+  background: rgba(4, 8, 16, 0.7);
+  color: #f5f7fb;
+}
+.glass-input::placeholder { color: #aeb9cc; }
+.glass-input:focus { border-color: #e6ebf3; background: rgba(8, 14, 28, 0.85); box-shadow: 0 0 0 3px rgba(200, 210, 228, 0.22); }
+.glass-alert {
+  background: rgba(110, 22, 40, 0.75);
+  border: 1px solid rgba(255, 190, 200, 0.7);
+  color: #ffffff;
+}
+.glass-switch {
+  background: rgba(4, 8, 16, 0.6);
+  border: 1px solid rgba(214, 222, 236, 0.4);
+}
+.glass-switch-option { color: #dbe2ee; }
+.glass-switch-option.active {
+  background: linear-gradient(135deg, #ffffff, #c9d1de 50%, #f3f5f9);
+  color: #07101f;
+}
+.glass-note { color: #cfd8e8; }
+.glass-page .boot-card { color: #f5f7fb; }
