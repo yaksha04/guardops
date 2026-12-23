@@ -103,6 +103,15 @@ def create_app() -> FastAPI:
             return RedirectResponse("/login", status_code=303)
         return RedirectResponse("/triage", status_code=303)
 
+    @app.get("/signin")
+    @app.get("/app")
+    def dashboard_route():
+        """Client-side routes of the React dashboard. The page itself decides what to show."""
+        index = dashboard_dist / "index.html"
+        if index.is_file():
+            return FileResponse(index)
+        return RedirectResponse("/", status_code=303)
+
     @app.get("/login", response_class=HTMLResponse)
     def login_form(request: Request):
         return TEMPLATES.TemplateResponse(request, "login.html", {"title": "Sign in", "user": None, "csrf": "", "error": None})
