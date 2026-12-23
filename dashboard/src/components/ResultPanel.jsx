@@ -90,6 +90,9 @@ function Diagnosis({ triage }) {
       {triage.root_cause.citations.map((citation) => (
         <li key={`${citation.kind}-${citation.ref}`}>
           <code>{citation.kind} {citation.ref}</code>
+          {citation.window_line && citation.ref !== `L${citation.window_line}` ? (
+            <small> (line {citation.window_line} of the windowed log)</small>
+          ) : null}
           <span>{citation.excerpt}</span>
         </li>
       ))}

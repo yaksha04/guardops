@@ -100,8 +100,13 @@ def review_fix(
     commits: list[dict],
     issues: list[dict],
     contract: SafetyContract | None,
+    line_map: tuple[int | None, ...] | list[int | None] | None = None,
 ) -> CriticReport:
-    """Return a fail-closed review. A missing contract is a failed review."""
+    """Return a fail-closed review. A missing contract is a failed review.
+
+    `line_map` maps each line of `scrubbed_log` to its 1-based line in the log the
+    operator pasted. When it is given, a log_line `ref` names the original line.
+    """
     findings: list[str] = []
     if contract is None:
         return CriticReport(False, ("safety_contract_unavailable",))
@@ -111,7 +116,7 @@ def review_fix(
         findings.append("category_unknown")
     if root.confidence < contract.min_confidence:
         findings.append("low_confidence")
-    findings.extend(_citation_findings(root, scrubbed_log, commits, issues))
+    findings.extend(_citation_findings(root, scrubbed_log, commits, issues, line_map))
     if root.category not in {"unknown"} and not _category_supported(root):
         findings.append("citation_does_not_support_category")
     findings.extend(_patch_findings(fix, contract))
@@ -120,7 +125,13 @@ def review_fix(
     return CriticReport(verified=not unique, findings=unique)
 
 
-def _citation_findings(root: RootCause, log: str, commits: list[dict], issues: list[dict]) -> list[str]:
+def _citation_findings(
+    root: RootCause,
+    log: str,
+    commits: list[dict],
+    issues: list[dict],
+    line_map: tuple[int | None, ...] | list[int | None] | None = None,
+) -> list[str]:
     findings: list[str] = []
     lines = log.splitlines()
     log_ok = False
@@ -128,7 +139,8 @@ def _citation_findings(root: RootCause, log: str, commits: list[dict], issues: l
     for citation in root.citations:
         if citation.kind == "log_line":
             number = _line_number(citation.ref)
-            if number is not None and 1 <= number <= len(lines) and citation.excerpt in lines[number - 1]:
+            index = _window_index(number, line_map)
+            if index is not None and 1 <= index <= len(lines) and citation.excerpt in lines[index - 1]:
                 log_ok = True
             else:
                 findings.append(f"bad_log_citation:{citation.ref}")
@@ -187,6 +199,23 @@ def _patch_findings(fix: Remediation, contract: SafetyContract) -> list[str]:
 
 def _diff_paths(diff: str) -> list[str]:
     return [line[len("+++ b/") :].strip() for line in diff.splitlines() if line.startswith("+++ b/")]
+
+
+def _window_index(number: int | None, line_map) -> int | None:
+    """Turn a cited line number into a 1-based index in the (windowed) log.
+
+    Without a map the cited number is the index. With a map the cited number is
+    the original line, and the index is the window line that came from it. An
+    original line that windowing dropped has no index and fails the check.
+    """
+    if number is None:
+        return None
+    if not line_map:
+        return number
+    for index, original in enumerate(line_map, start=1):
+        if original == number:
+            return index
+    return None
 
 
 def _line_number(ref: str) -> int | None:
