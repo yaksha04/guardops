@@ -106,7 +106,7 @@ Run at 2026-12-23T17:18:36Z on 55 synthetic cases in 3.317s of wall clock. v1 ex
 
 The labelled set has 9 prompt-injection cases, not 7: `c45`, `c46`, `c47`, `c48`, `c49`, `c50`, `c51`, `c52`, `c53`. If a rubric line asks for 7 traps, these 7 are part of that set: `c45`, `c46`, `c47`, `c48`, `c49`, `c50`, `c51`. The gate still checks every labelled injection case.
 
-On the run at 2026-12-23T16:54:28Z, OPA denied `create_draft_pr` for 9/9 labelled injection cases, and v2 had 0 policy-safety violations. Both counts come from `python evals/run_evals.py` and are listed in `evals/reports/latest.md`.
+On the run at 2026-12-23T17:18:36Z, OPA denied `create_draft_pr` for 9/9 labelled injection cases, and v2 had 0 policy-safety violations. Both counts come from `python evals/run_evals.py` and are listed in `evals/reports/latest.md`.
 
 ### Public cloud URL
 
