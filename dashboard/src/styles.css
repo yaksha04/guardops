@@ -187,3 +187,156 @@ th, td { text-align: left; padding: 0.45rem 0.2rem; vertical-align: top; }
 .walkthrough > li { padding: 1rem; border-radius: 14px; }
 .walkthrough h3 { margin: 0 0 0.5rem; font-size: 1rem; }
 .walkthrough pre { max-height: 260px; overflow: auto; white-space: pre-wrap; }
+
+/* Glassmorphism landing and sign-in pages */
+.glass-page {
+  --glass-ink: #ffffff;
+  --glass-soft: rgba(255, 255, 255, 0.78);
+  min-height: 100vh;
+  padding: 1.25rem;
+  color: var(--glass-ink);
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  background:
+    radial-gradient(circle at 18% 22%, rgba(255, 255, 255, 0.22), transparent 32%),
+    radial-gradient(circle at 82% 78%, rgba(120, 190, 255, 0.35), transparent 36%),
+    linear-gradient(135deg, #6a3df0 0%, #8b5cf6 30%, #a855f7 52%, #6d7cf5 76%, #4f7df0 100%);
+  background-attachment: fixed;
+}
+
+.glass-shell { max-width: 1120px; margin: 0 auto; display: grid; gap: 1.1rem; }
+
+.glass-card, .glass-nav {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.1));
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 22px;
+  box-shadow: 0 18px 40px rgba(40, 20, 110, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+.glass-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.7rem 1.1rem;
+  border-radius: 999px;
+}
+
+.glass-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #fff;
+  font-weight: 800;
+  text-decoration: none;
+  font-size: 1.05rem;
+}
+
+.glass-logo {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.glass-links { display: flex; gap: 1.4rem; }
+.glass-links a { color: var(--glass-soft); text-decoration: none; font-size: 0.92rem; font-weight: 600; }
+.glass-links a:hover { color: #fff; }
+
+.glass-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.6rem 1.3rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.glass-pill:hover { background: rgba(255, 255, 255, 0.32); }
+.glass-pill:disabled { opacity: 0.6; cursor: wait; }
+.glass-pill.solid { background: rgba(255, 255, 255, 0.92); color: #5b32d6; border-color: transparent; }
+.glass-pill.solid:hover { background: #fff; }
+.glass-pill.ghost { background: transparent; }
+.glass-pill.wide { width: 100%; }
+
+.glass-card { padding: 1.4rem 1.5rem; }
+.glass-hero { padding: 3rem 2.4rem; text-align: center; display: grid; justify-items: center; gap: 1rem; }
+.glass-hero h1 { font-size: clamp(2rem, 4.5vw, 3.2rem); letter-spacing: -0.03em; max-width: 760px; }
+.glass-eyebrow { font-size: 0.78rem; letter-spacing: 0.18em; text-transform: uppercase; font-weight: 700; color: var(--glass-soft); }
+.glass-lede { max-width: 680px; font-size: 1.08rem; line-height: 1.6; color: var(--glass-soft); }
+.glass-actions { display: flex; gap: 0.8rem; flex-wrap: wrap; justify-content: center; margin-top: 0.4rem; }
+
+.glass-card h2 { font-size: 1.25rem; margin-bottom: 1rem; }
+.glass-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.8rem; }
+.glass-steps li {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.9rem;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 0.88rem;
+  color: var(--glass-soft);
+}
+.glass-steps strong { color: #fff; }
+.glass-step-no {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.8rem;
+}
+
+.glass-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.1rem; }
+.glass-feature h3 { margin: 0 0 0.5rem; font-size: 1.02rem; }
+.glass-feature p { color: var(--glass-soft); line-height: 1.55; font-size: 0.92rem; }
+.glass-foot { text-align: center; color: var(--glass-soft); font-size: 0.82rem; padding: 0.5rem 0 1rem; }
+
+@media (max-width: 900px) {
+  .glass-steps, .glass-grid { grid-template-columns: 1fr 1fr; }
+  .glass-links { display: none; }
+}
+@media (max-width: 560px) {
+  .glass-steps, .glass-grid { grid-template-columns: 1fr; }
+  .glass-hero { padding: 2rem 1.2rem; }
+}
+.link-button { background: none; border: 0; color: var(--muted); text-decoration: underline; padding: 0.2rem; }
+
+/* Glass sign-in card */
+.glass-brand.plain { background: none; border: 0; cursor: pointer; padding: 0; }
+.glass-auth { display: grid; place-items: center; padding: 2.5rem 0 3rem; }
+.glass-auth-card { width: min(440px, 100%); display: grid; gap: 0.7rem; padding: 2rem; }
+.glass-auth-card h1 { font-size: 1.8rem; }
+.glass-lede.small { font-size: 0.95rem; }
+.glass-auth-card label { color: var(--glass-soft); font-size: 0.85rem; }
+.glass-input {
+  width: 100%;
+  padding: 0.8rem 1rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  outline: none;
+}
+.glass-input::placeholder { color: rgba(255, 255, 255, 0.6); }
+.glass-input:focus { border-color: rgba(255, 255, 255, 0.8); background: rgba(255, 255, 255, 0.24); }
+.glass-auth-card .glass-pill.wide { margin-top: 0.6rem; }
+.glass-alert {
+  padding: 0.6rem 1rem;
+  border-radius: 14px;
+  background: rgba(120, 20, 60, 0.35);
+  border: 1px solid rgba(255, 180, 200, 0.5);
+  color: #fff;
+}
