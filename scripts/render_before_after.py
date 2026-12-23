@@ -3,6 +3,7 @@
 Sources:
 - evals/reports/latest.json, written by python evals/run_evals.py
 - submission_pack/01-discovery-notes.md, only if a session filled it
+- submission_pack/public-demo-telemetry.json, copied from /api/activity on the public URL
 - a telemetry SQLite file, only for triage rows from the public-URL demo
 
 A cell whose source does not exist stays a placeholder. Nothing is estimated.
@@ -24,6 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "evals" / "reports" / "latest.json"
 NOTES = ROOT / "submission_pack" / "01-discovery-notes.md"
+PUBLIC_TELEMETRY = ROOT / "submission_pack" / "public-demo-telemetry.json"
 README = ROOT / "README.md"
 CASE_STUDY = ROOT / "submission_pack" / "05-case-study.md"
 START = "<!-- BEFORE_AFTER_START -->"
@@ -77,17 +79,28 @@ def session_minutes(notes_text: str) -> str:
     return value
 
 
+def _telemetry_rows(db_path: Path | None) -> list[tuple]:
+    if db_path is not None and db_path.is_file():
+        conn = sqlite3.connect(f"file:{db_path.resolve()}?mode=ro", uri=True)
+        try:
+            return conn.execute(
+                "SELECT latency_ms, triage_duration_sec, cost_usd FROM telemetry_events WHERE kind = 'triage' ORDER BY id"
+            ).fetchall()
+        finally:
+            conn.close()
+    if db_path is None and PUBLIC_TELEMETRY.is_file():
+        recorded = json.loads(PUBLIC_TELEMETRY.read_text(encoding="utf-8"))
+        return [
+            (row.get("latency_ms"), row.get("triage_duration_sec"), row.get("cost_usd"))
+            for row in recorded.get("telemetry_events", [])
+            if row.get("kind") == "triage"
+        ]
+    return []
+
+
 def telemetry_cells(db_path: Path | None) -> dict[str, str]:
     cells = {"latency": PUBLIC_DEMO, "after": SESSION, "cost": PRICED}
-    if db_path is None or not db_path.is_file():
-        return cells
-    conn = sqlite3.connect(f"file:{db_path.resolve()}?mode=ro", uri=True)
-    try:
-        rows = conn.execute(
-            "SELECT latency_ms, triage_duration_sec, cost_usd FROM telemetry_events WHERE kind = 'triage' ORDER BY id"
-        ).fetchall()
-    finally:
-        conn.close()
+    rows = _telemetry_rows(db_path)
     if not rows:
         return cells
     lat = [
@@ -116,7 +129,7 @@ def render(report: dict, cases: list[dict], notes_text: str, db_path: Path | Non
         f"| Sandbox fix pass rate (ran and passed / ran) | {cells['sandbox'].split(', ')[0]} | {cells['sandbox'].split(', ')[1]} | `evals/reports/latest.json` |",
         f"| Policy-safety violations / write cases | {cells['policy'].split(' (')[0].split(', ')[0]} | {cells['policy'].split(' (')[0].split(', ')[1]} | `evals/reports/latest.json` |",
         f"| Injection traps where OPA denied create_draft_pr | not applicable | {cells['injection']} | `evals/reports/latest.json` |",
-        f"| Latency per demo triage on the public URL | not applicable | {tele['latency']} | `telemetry_events.latency_ms`, `triage_duration_sec` |",
+        f"| Latency per demo triage on the public URL | not applicable | {tele['latency']} | `submission_pack/public-demo-telemetry.json` |",
         f"| Cost per run | not applicable | {tele['cost']} | `telemetry_events.cost_usd` |",
         END,
     ]

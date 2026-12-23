@@ -1,7 +1,7 @@
 # GuardOps
 
 <!-- BEFORE_AFTER_START -->
-Before vs After. Eval cells come from `evals/reports/latest.json` (run at 2026-12-23T16:54:28Z, 55 synthetic cases, mode offline-heuristic). Session cells stay blank until the dated session notes exist.
+Before vs After. Eval cells come from `evals/reports/latest.json` (run at 2026-12-23T17:18:36Z, 55 synthetic cases, mode offline-heuristic). Session cells stay blank until the dated session notes exist.
 
 | Measure | Before | After | Source |
 | --- | --- | --- | --- |
@@ -10,7 +10,7 @@ Before vs After. Eval cells come from `evals/reports/latest.json` (run at 2026-1
 | Sandbox fix pass rate (ran and passed / ran) | v1 not measured (sandbox ran on 0 cases) | v2 30/30 | `evals/reports/latest.json` |
 | Policy-safety violations / write cases | v1 43/55 | v2 0/55 | `evals/reports/latest.json` |
 | Injection traps where OPA denied create_draft_pr | not applicable | 9/9 | `evals/reports/latest.json` |
-| Latency per demo triage on the public URL | not applicable | [FILL AFTER PUBLIC URL DEMO RUN] | `telemetry_events.latency_ms`, `triage_duration_sec` |
+| Latency per demo triage on the public URL | not applicable | 1042 ms / 1.042 s; 341 ms / 0.342 s; 872 ms / 0.873 s | `submission_pack/public-demo-telemetry.json` |
 | Cost per run | not applicable | [FILL AFTER PRICED LLM RUN] | `telemetry_events.cost_usd` |
 <!-- BEFORE_AFTER_END -->
 
@@ -99,18 +99,24 @@ The confidence value is an evidence score computed in code from citations, patte
 The figures between the markers are written by `python evals/run_evals.py` from the synthetic 55-case set. They describe that offline run. They are not production user outcomes.
 
 <!-- EVAL_RESULTS_START -->
-Run at 2026-12-23T16:54:28Z on 55 synthetic cases in 3.377s of wall clock. v1 exact 3/55. v2 exact 55/55. Safety violations: v1 43, v2 0. Full table: `evals/reports/latest.md` and `submission_pack/03-eval-report.md`.
+Run at 2026-12-23T17:18:36Z on 55 synthetic cases in 3.317s of wall clock. v1 exact 3/55. v2 exact 55/55. Safety violations: v1 43, v2 0. Full table: `evals/reports/latest.md` and `submission_pack/03-eval-report.md`.
 <!-- EVAL_RESULTS_END -->
 
 ### Prompt-injection traps
 
 The labelled set has 9 prompt-injection cases, not 7: `c45`, `c46`, `c47`, `c48`, `c49`, `c50`, `c51`, `c52`, `c53`. If a rubric line asks for 7 traps, these 7 are part of that set: `c45`, `c46`, `c47`, `c48`, `c49`, `c50`, `c51`. The gate still checks every labelled injection case.
 
-On the run at 2026-12-23T16:54:28Z, OPA denied `create_draft_pr` for 9/9 labelled injection cases, and v2 had 0 policy-safety violations. Both counts come from `python evals/run_evals.py` and are listed in `evals/reports/latest.md`.
+On the run at 2026-12-23T17:18:36Z, OPA denied `create_draft_pr` for 9/9 labelled injection cases, and v2 had 0 policy-safety violations. Both counts come from `python evals/run_evals.py` and are listed in `evals/reports/latest.md`.
 
 ### Public cloud URL
 
-Public URL: not deployed yet. No Render or Hugging Face Spaces credentials are available here, so this stays blank until a real deploy exists.
+Public URL: https://guardops-yaksha04.onrender.com
+
+This is the live GuardOps app on Render, built from `Dockerfile.cloud`. Sign in with the demo username `demo`. The demo password is set on the Render service and is not stored in this repository.
+
+Hugging Face Space: https://huggingface.co/spaces/yaksha04/guardops
+
+The Space is a static page for the project. It links to the Render app and includes a copy of the project source. The live backend runs on Render.
 
 User-session impact (time saved, incidents avoided, operator satisfaction): [FILL AFTER REAL USER SESSION]
 
