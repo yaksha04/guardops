@@ -110,3 +110,33 @@ def test_signup_rejects_duplicate_empty_and_short_password(client: TestClient) -
 def test_forged_session_is_rejected(client: TestClient) -> None:
     client.cookies.set("guardops_session", "not-a-signed-token")
     assert client.get("/api/session").status_code == 401
+
+
+def test_main_page_route_serves_the_dashboard_build_and_api_stays_gated(client: TestClient) -> None:
+    index = ROOT / "dashboard" / "dist" / "index.html"
+    response = client.get("/app")
+    if index.is_file():
+        assert response.status_code == 200
+    else:
+        assert response.status_code == 303
+    for path in ("/api/samples", "/api/activity"):
+        assert client.get(path).status_code == 401
+    assert client.post("/api/triage", json={"sample_id": "missing-requests"}).status_code == 401
+
+
+def test_dashboard_source_gates_the_main_page_and_signs_out_to_the_landing_page() -> None:
+    app = (SRC / "App.jsx").read_text(encoding="utf-8")
+    dashboard = (SRC / "components" / "Dashboard.jsx").read_text(encoding="utf-8")
+    landing = (SRC / "components" / "LandingPage.jsx").read_text(encoding="utf-8")
+    # /app renders the dashboard only when signed in, otherwise it goes to /signin.
+    assert "path === APP && signedIn" in app
+    assert "path === APP && ready && !signedIn" in app
+    assert "go(SIGNIN, true)" in app
+    # Login and signup land on the main page.
+    assert "setSession(next); go(APP, true);" in app
+    # Sign out returns to the landing page.
+    assert "setSession(null); go(LANDING, true);" in app
+    assert "Sign out" in dashboard
+    # A signed-in visitor on the landing page can go back to the main page.
+    assert "Open dashboard" in landing
+    assert "ops-sidebar" in dashboard

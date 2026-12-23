@@ -13,7 +13,7 @@ const EMPTY_FORM = {
   commit_message: "",
 };
 
-export default function Dashboard({ session, onLogout }) {
+export default function Dashboard({ session, onLogout, onHome }) {
   const [csrf, setCsrf] = useState(session.csrf);
   const [samples, setSamples] = useState([]);
   const [activity, setActivity] = useState([]);
@@ -86,82 +86,181 @@ export default function Dashboard({ session, onLogout }) {
     onLogout();
   }
 
+  const opaUp = health?.opa === "reachable";
+  const durations = activity.map((row) => row.triage_duration_sec).filter((value) => value != null).map(Number);
+  const avgDuration = durations.length ? durations.reduce((sum, value) => sum + value, 0) / durations.length : null;
+
+  function jump(id) {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   return (
-    <div className="desk">
-      <header className="neo topbar">
-        <div>
-          <p className="eyebrow">GuardOps</p>
-          <h1>Incident desk</h1>
+    <div className="ops">
+      <aside className="ops-sidebar">
+        <div className="ops-brand">
+          <span className="ops-brand-mark" aria-hidden="true">G</span>
+          <div>
+            <strong>GuardOps</strong>
+            <span>CI/CD triage</span>
+          </div>
         </div>
-        <div className="top-actions">
-          <span className={`pill ${health?.opa === "reachable" ? "good" : "bad"}`}>
-            OPA {health?.opa || "checking"}
-          </span>
-          <span className="pill">{session.user}</span>
-          <button className="neo press small" type="button" onClick={signOut}>
-            Sign out
-          </button>
-        </div>
-      </header>
-
-      <div className="layout">
-        <aside className="column">
-          <section className="neo card">
-            <h2>Samples</h2>
-            <div className="stack">
-              {samples.map((sample) => (
-                <button
-                  key={sample.id}
-                  className={`neo press ${busy === sample.id ? "inset" : ""}`}
-                  type="button"
-                  onClick={() => submitSample(sample.id)}
-                  disabled={Boolean(busy)}
-                >
-                  {sample.title}
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section className="neo card">
-            <h2>Recent triages</h2>
-            {activity.length === 0 ? <p className="muted">No measured runs in this database yet.</p> : null}
-            <ul className="activity">
-              {activity.map((row) => (
-                <li key={row.id}>
-                  <strong>{row.detail || row.kind}</strong>
-                  <span>
-                    {row.triage_duration_sec == null ? "duration unset" : `${Number(row.triage_duration_sec).toFixed(3)}s`}
-                    {row.latency_ms == null ? "" : ` · ${row.latency_ms} ms`}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </aside>
-
-        <section className="column wide">
-          <form className="neo card" onSubmit={submitPaste}>
-            <h2>Paste a log</h2>
-            <div className="form-grid">
-              <Field label="Branch" value={form.branch} onChange={(value) => update("branch", value)} />
-              <Field label="Commit SHA" value={form.commit_sha} onChange={(value) => update("commit_sha", value)} />
-              <Field label="Commit message" value={form.commit_message} onChange={(value) => update("commit_message", value)} wide />
-              <Area label="Build log" value={form.logs} onChange={(value) => update("logs", value)} wide />
-              <Area label="requirements.txt" value={form.requirements_txt} onChange={(value) => update("requirements_txt", value)} />
-              <Area label="Dockerfile" value={form.dockerfile} onChange={(value) => update("dockerfile", value)} />
-              <Area label="k8s/deployment.yaml" value={form.manifest} onChange={(value) => update("manifest", value)} />
-              <Area label="Workflow YAML" value={form.workflow} onChange={(value) => update("workflow", value)} />
-            </div>
-            <button className="neo press" type="submit" disabled={Boolean(busy)}>
-              {busy === "paste" ? "Triaging" : "Triage this log"}
+        <nav className="ops-nav" aria-label="Dashboard sections">
+          <p className="ops-nav-label">Dashboards</p>
+          <button type="button" className="ops-nav-item active" onClick={() => jump("overview")}>Overview</button>
+          <button type="button" className="ops-nav-item" onClick={() => jump("explore")}>Explore a log</button>
+          <button type="button" className="ops-nav-item" onClick={() => jump("result")}>Triage result</button>
+          <button type="button" className="ops-nav-item" onClick={() => jump("activity")}>Recent triages</button>
+          <p className="ops-nav-label">Samples</p>
+          {samples.map((sample) => (
+            <button
+              key={sample.id}
+              type="button"
+              className="ops-nav-item sample"
+              onClick={() => submitSample(sample.id)}
+              disabled={Boolean(busy)}
+            >
+              <span className={`ops-dot ${busy === sample.id ? "wait" : ""}`} aria-hidden="true" />
+              {busy === sample.id ? "Triaging…" : sample.title}
             </button>
-          </form>
+          ))}
+        </nav>
+        <div className="ops-sidebar-foot">
+          <span className={`ops-status ${opaUp ? "good" : "bad"}`}>
+            <span className="ops-dot" aria-hidden="true" />
+            Policy engine {health?.opa || "checking"}
+          </span>
+        </div>
+      </aside>
 
-          {error ? <p className="alert neo-inset">{error}</p> : null}
-          <ResultPanel triage={triage} busy={busy === "approve"} onApprove={approve} />
-        </section>
+      <div className="ops-main">
+        <header className="ops-topbar">
+          <div className="ops-crumbs">
+            <span>GuardOps</span>
+            <span className="sep">/</span>
+            <strong>Incident desk</strong>
+          </div>
+          <div className="ops-top-actions">
+            <span className="ops-chip">Data source: local SQLite</span>
+            <span className={`ops-chip ${opaUp ? "good" : "bad"}`}>OPA {health?.opa || "checking"}</span>
+            <span className="ops-chip user">{session.user}</span>
+            {onHome ? (
+              <button className="ops-btn" type="button" onClick={onHome}>Home</button>
+            ) : null}
+            <button className="ops-btn" type="button" onClick={refreshSide}>Refresh</button>
+            <button className="ops-btn primary" type="button" onClick={signOut}>Sign out</button>
+          </div>
+        </header>
+
+        <div className="ops-content">
+          <section id="overview" className="ops-stats" aria-label="Overview">
+            <Stat label="Policy engine (OPA)" value={health?.opa || "checking"} tone={opaUp ? "good" : "bad"} note="Fail-closed gateway" />
+            <Stat label="Recent triages" value={String(activity.length)} note="Last runs stored in this database" />
+            <Stat
+              label="Avg triage duration"
+              value={avgDuration == null ? "—" : `${avgDuration.toFixed(3)}s`}
+              note={durations.length ? `Measured over ${durations.length} stored run(s)` : "No measured runs yet"}
+            />
+            <Stat
+              label="Current triage"
+              value={triage ? (triage.draft_pr ? "draft opened" : triage.sandbox.passed ? "sandbox passed" : "blocked") : "none"}
+              tone={triage ? (triage.sandbox.passed ? "good" : "bad") : ""}
+              note={triage ? triage.root_cause.category : "Run a sample or paste a log"}
+            />
+          </section>
+
+          <div className="ops-grid">
+            <section id="explore" className="ops-panel">
+              <div className="ops-panel-head">
+                <h2>Explore a log</h2>
+                <span className="ops-panel-meta">Paste a failed build log and the files it names</span>
+              </div>
+              <form onSubmit={submitPaste}>
+                <div className="form-grid">
+                  <Field label="Branch" value={form.branch} onChange={(value) => update("branch", value)} />
+                  <Field label="Commit SHA" value={form.commit_sha} onChange={(value) => update("commit_sha", value)} />
+                  <Field label="Commit message" value={form.commit_message} onChange={(value) => update("commit_message", value)} wide />
+                  <Area label="Build log" value={form.logs} onChange={(value) => update("logs", value)} wide />
+                  <Area label="requirements.txt" value={form.requirements_txt} onChange={(value) => update("requirements_txt", value)} />
+                  <Area label="Dockerfile" value={form.dockerfile} onChange={(value) => update("dockerfile", value)} />
+                  <Area label="k8s/deployment.yaml" value={form.manifest} onChange={(value) => update("manifest", value)} />
+                  <Area label="Workflow YAML" value={form.workflow} onChange={(value) => update("workflow", value)} />
+                </div>
+                <button className="ops-btn primary" type="submit" disabled={Boolean(busy)}>
+                  {busy === "paste" ? "Triaging" : "Triage this log"}
+                </button>
+              </form>
+            </section>
+
+            <section id="activity" className="ops-panel">
+              <div className="ops-panel-head">
+                <h2>Recent triages</h2>
+                <span className="ops-panel-meta">{activity.length} row(s)</span>
+              </div>
+              {activity.length === 0 ? <p className="muted">No measured runs in this database yet.</p> : null}
+              {activity.length ? (
+                <table className="ops-table">
+                  <thead>
+                    <tr>
+                      <th>Status</th>
+                      <th>Detail</th>
+                      <th>Duration</th>
+                      <th>Latency</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activity.map((row) => (
+                      <tr key={row.id}>
+                        <td>
+                          <span className={`ops-badge ${row.error_count ? "bad" : "good"}`}>
+                            {row.error_count ? `${row.error_count} error(s)` : "ok"}
+                          </span>
+                        </td>
+                        <td>{row.detail || row.kind}</td>
+                        <td className="num">
+                          {row.triage_duration_sec == null ? "unset" : `${Number(row.triage_duration_sec).toFixed(3)}s`}
+                        </td>
+                        <td className="num">{row.latency_ms == null ? "—" : `${row.latency_ms} ms`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : null}
+
+              <div className="ops-panel-head sub">
+                <h2>Sample incidents</h2>
+              </div>
+              <div className="ops-sample-list">
+                {samples.map((sample) => (
+                  <button
+                    key={sample.id}
+                    className="ops-btn block"
+                    type="button"
+                    onClick={() => submitSample(sample.id)}
+                    disabled={Boolean(busy)}
+                  >
+                    {busy === sample.id ? "Triaging…" : sample.title}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          {error ? <p className="alert">{error}</p> : null}
+          <div id="result">
+            <ResultPanel triage={triage} busy={busy === "approve"} onApprove={approve} />
+          </div>
+        </div>
       </div>
+    </div>
+  );
+}
+
+function Stat({ label, value, note, tone = "" }) {
+  return (
+    <div className={`ops-stat ${tone}`}>
+      <span className="ops-stat-label">{label}</span>
+      <strong className="ops-stat-value">{value}</strong>
+      {note ? <span className="ops-stat-note">{note}</span> : null}
     </div>
   );
 }
@@ -170,7 +269,7 @@ function Field({ label, value, onChange, wide = false }) {
   return (
     <label className={wide ? "wide" : ""}>
       {label}
-      <input className="neo-inset" value={value} onChange={(event) => onChange(event.target.value)} />
+      <input className="ops-input" value={value} onChange={(event) => onChange(event.target.value)} />
     </label>
   );
 }
@@ -179,7 +278,7 @@ function Area({ label, value, onChange, wide = false }) {
   return (
     <label className={wide ? "wide" : ""}>
       {label}
-      <textarea className="neo-inset" value={value} onChange={(event) => onChange(event.target.value)} />
+      <textarea className="ops-input" value={value} onChange={(event) => onChange(event.target.value)} />
     </label>
   );
 }

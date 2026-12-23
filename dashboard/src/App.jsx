@@ -4,6 +4,10 @@ import Dashboard from "./components/Dashboard.jsx";
 import LandingPage from "./components/LandingPage.jsx";
 import LoginView from "./components/LoginView.jsx";
 
+export const LANDING = "/";
+export const SIGNIN = "/signin";
+export const APP = "/app";
+
 function currentPath() {
   return window.location.pathname.replace(/\/+$/, "") || "/";
 }
@@ -31,6 +35,14 @@ export default function App() {
     window.scrollTo(0, 0);
   }, []);
 
+  const signedIn = Boolean(session?.authenticated);
+  // The main page is only for a signed-in visitor. Anyone else who opens /app goes to sign-in.
+  const guarded = path === APP && ready && !signedIn;
+
+  useEffect(() => {
+    if (guarded) go(SIGNIN, true);
+  }, [guarded, go]);
+
   if (!ready) {
     return (
       <main className="glass-page boot">
@@ -39,23 +51,36 @@ export default function App() {
     );
   }
 
-  const signedIn = Boolean(session?.authenticated);
-  const dashboard = () => (
-    <Dashboard session={session} onLogout={() => { setSession(null); go("/", true); }} />
-  );
-
-  if (signedIn) {
-    return dashboard();
-  }
-
-  if (path === "/signin") {
+  if (path === APP && signedIn) {
     return (
-      <LoginView
-        onLogin={(next) => { setSession(next); go("/", true); }}
-        onBack={() => go("/")}
+      <Dashboard
+        session={session}
+        onHome={() => go(LANDING)}
+        onLogout={() => { setSession(null); go(LANDING, true); }}
       />
     );
   }
 
-  return <LandingPage onSignIn={() => go("/signin")} />;
+  if (path === SIGNIN || guarded) {
+    if (signedIn) {
+      return (
+        <LandingPage signedIn user={session.user} onOpenApp={() => go(APP)} />
+      );
+    }
+    return (
+      <LoginView
+        onLogin={(next) => { setSession(next); go(APP, true); }}
+        onBack={() => go(LANDING)}
+      />
+    );
+  }
+
+  return (
+    <LandingPage
+      signedIn={signedIn}
+      user={session?.user || ""}
+      onSignIn={() => go(SIGNIN)}
+      onOpenApp={() => go(APP)}
+    />
+  );
 }
