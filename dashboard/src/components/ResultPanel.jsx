@@ -1,16 +1,4 @@
-import { useState } from "react";
-
-const TABS = [
-  ["diagnosis", "Diagnosis"],
-  ["incidents", "Incidents"],
-  ["patch", "Patch"],
-  ["sandbox", "Sandbox"],
-  ["trace", "Trace"],
-  ["policy", "OPA"],
-];
-
 export default function ResultPanel({ triage, busy, onApprove }) {
-  const [tab, setTab] = useState("diagnosis");
   if (!triage) {
     return (
       <section className="neo card empty-result">
@@ -39,22 +27,7 @@ export default function ResultPanel({ triage, busy, onApprove }) {
         </div>
       </div>
 
-      <div className="tabs" role="tablist">
-        {TABS.map(([id, label]) => (
-          <button key={id} className={`neo press small ${tab === id ? "inset" : ""}`} type="button" onClick={() => setTab(id)}>
-            {label}
-          </button>
-        ))}
-      </div>
-
-      <div className="tab-body neo-inset">
-        {tab === "diagnosis" ? <Diagnosis triage={triage} /> : null}
-        {tab === "incidents" ? <Incidents triage={triage} /> : null}
-        {tab === "patch" ? <Patch triage={triage} /> : null}
-        {tab === "sandbox" ? <pre>{triage.sandbox.output}</pre> : null}
-        {tab === "trace" ? <Trace triage={triage} /> : null}
-        {tab === "policy" ? <Policy triage={triage} /> : null}
-      </div>
+      <Walkthrough triage={triage} />
 
       <div className="approve-row">
         {triage.draft_pr ? (
@@ -64,7 +37,7 @@ export default function ResultPanel({ triage, busy, onApprove }) {
           </p>
         ) : null}
         {canApprove ? (
-          <button className="neo press" type="button" onClick={onApprove} disabled={busy}>
+          <button className="neo press" type="button" onClick={onApprove} disabled={busy || !triage.sandbox.passed}>
             {busy ? "Asking OPA again" : "Approve and open draft PR"}
           </button>
         ) : null}
@@ -166,5 +139,80 @@ function Policy({ triage }) {
         })}
       </tbody>
     </table>
+  );
+}
+
+function Walkthrough({ triage }) {
+  const preview = triage.policy_if_approved?.create_draft_pr;
+  const incidents = (triage.rag || []).slice(0, 3);
+  return (
+    <ol className="walkthrough" aria-label="Verified Remediation walkthrough">
+      <li data-stage="scrubbed-log">
+        <h3>1. Scrubbed log</h3>
+        <p className="muted">
+          {triage.redaction_count} redaction(s). Injection detected: {triage.root_cause.injection_detected ? "yes" : "no"}.
+          {triage.windowed ? " The log was windowed; citations name the original line." : ""}
+        </p>
+        <pre>{triage.scrubbed_log}</pre>
+        <Diagnosis triage={triage} />
+      </li>
+      <li data-stage="incidents">
+        <h3>2. Three similar incidents (Incident Memory, SQLite FTS5)</h3>
+        {incidents.length === 0 ? <p>No verified incident was retrieved.</p> : null}
+        <ul className="citations">
+          {incidents.map((hit) => (
+            <li key={hit.title}>
+              <code>{hit.category}</code>
+              <span>{hit.title}. {hit.fix_summary}</span>
+            </li>
+          ))}
+        </ul>
+      </li>
+      <li data-stage="react-trace">
+        <h3>3. ReAct trace (bounded, max 5 steps)</h3>
+        <Trace triage={triage} />
+      </li>
+      <li data-stage="critic">
+        <h3>4. Critic findings</h3>
+        <p className={triage.critic.verified ? "good-copy" : "bad-copy"}>
+          Critic {triage.critic.verified ? "verified the diagnosis and patch" : "did not verify this result"}.
+        </p>
+        {triage.critic.findings?.length ? (
+          <ul>{triage.critic.findings.map((finding) => <li key={finding}><code>{finding}</code></li>)}</ul>
+        ) : (
+          <p className="muted">No findings.</p>
+        )}
+      </li>
+      <li data-stage="sandbox">
+        <h3>5. Sandbox output</h3>
+        <p>
+          ran: {String(triage.sandbox.ran)} · passed: {String(triage.sandbox.passed)} · exit: {String(triage.sandbox.exit_code)} · backend: {triage.sandbox.backend}
+        </p>
+        <pre>{triage.sandbox.output}</pre>
+        <Patch triage={triage} />
+      </li>
+      <li data-stage="opa">
+        <h3>6. OPA table</h3>
+        <Policy triage={triage} />
+      </li>
+      <li data-stage="approve">
+        <h3>7. Approve</h3>
+        <p className="muted">
+          {triage.draft_pr
+            ? "Approved. OPA allowed the draft after the human approval."
+            : preview?.allow && triage.sandbox.passed
+              ? "The sandbox passed and OPA would allow a draft after approval. Use the Approve button below."
+              : "Approval cannot open a draft: " + ((preview?.reasons || []).join(", ") || "policy denied") + "."}
+        </p>
+      </li>
+      <li data-stage="draft-pr">
+        <h3>8. Draft PR link</h3>
+        {triage.draft_pr ? (
+          <p><a href={triage.draft_pr.url}>{triage.draft_pr.url}</a> on <code>{triage.draft_pr.head}</code></p>
+        ) : (
+          <p className="muted">No draft PR yet.</p>
+        )}
+      </li>
+    </ol>
   );
 }

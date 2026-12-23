@@ -182,3 +182,8 @@ th, td { text-align: left; padding: 0.45rem 0.2rem; vertical-align: top; }
   .layout, .result-head, .form-grid, .metrics { grid-template-columns: 1fr; }
   .topbar { align-items: flex-start; flex-direction: column; }
 }
+
+.walkthrough { list-style: none; padding: 0; margin: 1rem 0 0.8rem; display: grid; gap: 0.8rem; }
+.walkthrough > li { padding: 1rem; border-radius: 14px; }
+.walkthrough h3 { margin: 0 0 0.5rem; font-size: 1rem; }
+.walkthrough pre { max-height: 260px; overflow: auto; white-space: pre-wrap; }
