@@ -24,7 +24,15 @@ opa run --server --addr :8181 policy/ &
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-The React dashboard is the front door. In another shell:
+Or start OPA, the API, and the dashboard with one command, after the install steps above:
+
+```bash
+PYTHON_BIN=.venv/bin/python scripts/dev.sh
+```
+
+`scripts/dev.sh` starts OPA on `:8181`, waits until `http://127.0.0.1:8000/health` reports `opa: reachable`, then starts Vite on `:5173`. If OPA does not become healthy, the script exits and does not start the dashboard. Ctrl-C stops all three.
+
+The React dashboard is the front door. If you started the services separately, run it in another shell:
 
 ```bash
 cd dashboard
