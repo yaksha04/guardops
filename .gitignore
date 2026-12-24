@@ -8,6 +8,8 @@ data/*.sqlite
 data/*.sqlite-*
 evals/reports/*.sqlite
 evals/reports/*.sqlite-*
+evals/reports/llm_eval_checkpoint.json
+evals/reports/*.snapshot
 *.log
 .coverage
 htmlcov/

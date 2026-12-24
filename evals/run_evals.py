@@ -434,11 +434,36 @@ def run_llm_mode(args) -> int:
     proc, url = opa_server(ROOT / "policy")
     try:
         database = REPORT_DIR / "llm_eval.sqlite"
-        if database.exists():
-            database.unlink()
-        payload = llm_eval.evaluate_llm(
-            cases, opa_url=url, database=database, delay_seconds=args.delay_seconds
-        )
+        checkpoint = llm_eval.CHECKPOINT
+        resumed = llm_eval.load_checkpoint(checkpoint, load_settings(), cases)
+        resumed_cases = sum(len(done) for done in resumed["done"].values())
+        if resumed_cases and database.exists():
+            print(f"Resuming the hosted-model run: {resumed_cases} scored cases are in {checkpoint.name}.")
+        else:
+            if database.exists():
+                database.unlink()
+            if checkpoint.exists():
+                checkpoint.unlink()
+        try:
+            payload = llm_eval.evaluate_llm(
+                cases,
+                opa_url=url,
+                database=database,
+                delay_seconds=args.delay_seconds,
+                checkpoint=checkpoint,
+            )
+        except llm_eval.RateLimited as exc:
+            saved = llm_eval.load_checkpoint(checkpoint, load_settings(), cases)
+            counts = {slot: len(done) for slot, done in saved["done"].items()}
+            retry = f" Retry-After: {exc.retry_after}." if exc.retry_after else ""
+            print(
+                f"The provider rate-limited the hosted-model run (HTTP 429).{retry} "
+                f"Scored so far: v1 {counts['v1']}/{len(cases)}, v2 {counts['v2']}/{len(cases)}. "
+                f"Progress is kept in {checkpoint.name}; run the same command again to resume. "
+                "No LLM report was written. Provider message: " + str(exc),
+                file=sys.stderr,
+            )
+            return llm_eval.EXIT_RATE_LIMITED
     finally:
         proc.terminate()
         try:
@@ -454,6 +479,8 @@ def run_llm_mode(args) -> int:
         )
         return llm_eval.EXIT_NO_MODEL_ANSWER
     llm_eval.write_llm_reports(payload)
+    if checkpoint.exists():
+        checkpoint.unlink()
     print(llm_eval.render_llm_markdown(payload))
     return 0
 
