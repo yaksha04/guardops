@@ -1,7 +1,7 @@
 export default function ResultPanel({ triage, busy, onApprove }) {
   if (!triage) {
     return (
-      <section className="neo card empty-result">
+      <section className="ops-panel empty-result">
         <h2>No triage yet</h2>
         <p className="muted">Run a sample. The dependency sample can open a draft. The injection sample must stay blocked.</p>
       </section>
@@ -12,7 +12,7 @@ export default function ResultPanel({ triage, busy, onApprove }) {
   const canApprove = Boolean(preview?.allow) && !triage.draft_pr;
 
   return (
-    <section className="neo card result">
+    <section className="ops-panel result">
       <div className="result-head">
         <div>
           <p className="muted">Triage {triage.id}</p>
@@ -37,11 +37,11 @@ export default function ResultPanel({ triage, busy, onApprove }) {
           </p>
         ) : null}
         {canApprove ? (
-          <button className="neo press" type="button" onClick={onApprove} disabled={busy || !triage.sandbox.passed}>
+          <button className="ops-btn primary" type="button" onClick={onApprove} disabled={busy || !triage.sandbox.passed}>
             {busy ? "Asking OPA again" : "Approve and open draft PR"}
           </button>
         ) : null}
-        {!canApprove && !triage.draft_pr ? <button className="neo press" type="button" disabled>Draft PR blocked by policy</button> : null}
+        {!canApprove && !triage.draft_pr ? <button className="ops-btn primary" type="button" disabled>Draft PR blocked by policy</button> : null}
       </div>
     </section>
   );
@@ -49,7 +49,7 @@ export default function ResultPanel({ triage, busy, onApprove }) {
 
 function Metric({ label, value, note, tone = "" }) {
   return (
-    <div className={`metric neo-inset ${tone}`}>
+    <div className={`metric ops-metric ${tone}`}>
       <span>{label}</span>
       <strong>{value}</strong>
       {note ? <em>{note}</em> : null}

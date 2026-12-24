@@ -56,7 +56,7 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. Vite proxies `/api` and `/health` to the API, so the session cookie stays on the dashboard origin. `npm run build` writes `dashboard/dist`, and FastAPI then serves that build at `http://127.0.0.1:8000/`.
 
-Sign in with the demo user from `.env` (`demo` / `demo-pass` unless you changed it). Leave `LLM_API_KEY` empty to use the offline heuristic actor. The Jinja pages remain at `/login` and `/triage`. Set `LLM_API_BASE`, `LLM_API_KEY`, `LLM_MODEL_V1`, and `LLM_MODEL_V2` to use a free-tier OpenAI-compatible gateway such as Groq.
+The public URL opens on a landing page. **Sign in** offers **Existing user** (an account you created, or the demo user from `.env`: `demo` / `demo-pass` unless you changed it) and **New user** (create an account with a username and a password of at least 8 characters). New accounts are stored in the SQLite file at `DATABASE_PATH` as PBKDF2-HMAC-SHA256 hashes with a random salt; plaintext passwords are never stored. The free Render disk is ephemeral, so accounts stored there can disappear when the service redeploys or restarts. The demo account comes from environment variables and keeps working. Leave `LLM_API_KEY` empty to use the offline heuristic actor. The Jinja pages remain at `/login` and `/triage`. Set `LLM_API_BASE`, `LLM_API_KEY`, `LLM_MODEL_V1`, and `LLM_MODEL_V2` to use a free-tier OpenAI-compatible gateway such as Groq.
 
 Run the checks:
 
@@ -123,3 +123,9 @@ User-session impact (time saved, incidents avoided, operator satisfaction): [FIL
 ## Layout
 
 `AGENTS.md` holds the safety contract. `policy/` is the OPA bundle. `evals/cases_v1.jsonl` is the labelled set. `submission_pack/` is the handover pack. See `submission_pack/04-runbook-and-limitations.md` for operations and known limits. `submission_pack/09-session-runbook.md` is how to run the two discovery sessions and copy only stored telemetry.
+
+### CI/CD
+
+`.github/workflows/eval-gate.yml` runs on every push and pull request: dashboard build, pytest, OPA tests, the offline 55-case gate, `docker compose build`, the networkless Docker sandbox check, and a `Dockerfile.cloud` build.
+
+On a push to `main`, the `verify-live-deploy` job runs after those checks pass. Render is set to auto-deploy `main` for `guardops-yaksha04`, so the workflow does not start a second deploy. The job waits up to 15 minutes for `https://guardops-yaksha04.onrender.com/health` to report ok and for the live dashboard bundle to match the bundle built from that commit, and fails if the live site is unhealthy or still serves an older commit.

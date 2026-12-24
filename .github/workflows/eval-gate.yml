@@ -44,3 +44,29 @@ jobs:
         run: pip install -r requirements.txt
       - name: One dependency patch inside the networkless Docker sandbox
         run: python scripts/check_docker_sandbox.py
+
+  cloud-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the cloud image (Dockerfile.cloud)
+        run: docker build -f Dockerfile.cloud -t guardops-cloud .
+
+  verify-live-deploy:
+    # CD check. Render auto-deploys main for guardops-yaksha04. This job does not
+    # start a second deploy, so it cannot race the auto-deploy. It waits for the
+    # live site to become healthy and to serve this commit's dashboard, and fails
+    # if that does not happen.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [gate, docker-sandbox, cloud-image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Build the dashboard for this commit
+        working-directory: dashboard
+        run: npm install && npm run build
+      - name: Wait for the Render auto-deploy and check the live site
+        run: python scripts/check_live_deploy.py --url https://guardops-yaksha04.onrender.com --timeout-seconds 900

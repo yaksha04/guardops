@@ -1,30 +1,86 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getSession } from "./api.js";
 import Dashboard from "./components/Dashboard.jsx";
+import LandingPage from "./components/LandingPage.jsx";
 import LoginView from "./components/LoginView.jsx";
+
+export const LANDING = "/";
+export const SIGNIN = "/signin";
+export const APP = "/app";
+
+function currentPath() {
+  return window.location.pathname.replace(/\/+$/, "") || "/";
+}
 
 export default function App() {
   const [session, setSession] = useState(null);
   const [ready, setReady] = useState(false);
+  const [path, setPath] = useState(currentPath);
 
   useEffect(() => {
     getSession()
       .then(setSession)
       .catch(() => setSession(null))
       .finally(() => setReady(true));
+    const onPop = () => setPath(currentPath());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
+
+  const go = useCallback((next, replace = false) => {
+    if (currentPath() !== next) {
+      window.history[replace ? "replaceState" : "pushState"]({}, "", next);
+    }
+    setPath(next);
+    window.scrollTo(0, 0);
+  }, []);
+
+  const signedIn = Boolean(session?.authenticated);
+  // The main page is only for a signed-in visitor. Anyone else who opens /app goes to sign-in.
+  const guarded = path === APP && ready && !signedIn;
+
+  useEffect(() => {
+    if (guarded) go(SIGNIN, true);
+  }, [guarded, go]);
 
   if (!ready) {
     return (
-      <main className="boot">
-        <div className="neo boot-card">Checking the session</div>
+      <main className="glass-page boot">
+        <div className="glass-card boot-card">Checking the session</div>
       </main>
     );
   }
 
-  if (!session?.authenticated) {
-    return <LoginView onLogin={setSession} />;
+  if (path === APP && signedIn) {
+    return (
+      <Dashboard
+        session={session}
+        onHome={() => go(LANDING)}
+        onLogout={() => { setSession(null); go(LANDING, true); }}
+      />
+    );
   }
 
-  return <Dashboard session={session} onLogout={() => setSession(null)} />;
+  if (path === SIGNIN || guarded) {
+    if (signedIn) {
+      return (
+        <LandingPage signedIn user={session.user} onOpenApp={() => go(APP)} />
+      );
+    }
+    return (
+      <LoginView
+        onLogin={(next) => { setSession(next); go(APP, true); }}
+        onBack={() => go(LANDING)}
+      />
+    );
+  }
+
+  return (
+    <LandingPage
+      signedIn={signedIn}
+      user={session?.user || ""}
+      onSignIn={() => go(SIGNIN)}
+      onOpenApp={() => go(APP)}
+    />
+  );
 }

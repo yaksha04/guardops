@@ -39,7 +39,9 @@ def read_session(settings: Settings, token: str | None) -> dict | None:
         data = _serializer(settings).loads(token, max_age=settings.session_max_age_sec)
     except (BadSignature, SignatureExpired):
         return None
-    if not isinstance(data, dict) or data.get("u") != settings.demo_username:
+    # A signed session is accepted for the demo account or any account created
+    # on the sign-in page. The signature and expiry are checked above.
+    if not isinstance(data, dict) or not isinstance(data.get("u"), str) or not data["u"].strip():
         return None
     if not isinstance(data.get("csrf"), str):
         return None

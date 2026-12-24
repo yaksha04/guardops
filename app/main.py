@@ -20,6 +20,7 @@ from app.memory.incident_rag import IncidentMemory
 from app.opa_client import OpaClient
 from app.pipeline import build_triage_request, open_draft_pr, run_triage
 from app.telemetry import TelemetryStore
+from app.users import UserStore
 from mcp_servers.github_readonly.tools import GitHubTools
 
 TEMPLATES = Jinja2Templates(directory=str(ROOT / "app" / "templates"))
@@ -45,6 +46,7 @@ def create_app() -> FastAPI:
             settings = replace(settings, database_path=Path(database))
         app.state.settings = settings
         app.state.store = TelemetryStore(settings.database_path)
+        app.state.users = UserStore(settings.database_path)
         app.state.memory = IncidentMemory(settings.database_path)
         app.state.opa = OpaClient(
             settings.opa_url,
@@ -102,6 +104,15 @@ def create_app() -> FastAPI:
         if session is None:
             return RedirectResponse("/login", status_code=303)
         return RedirectResponse("/triage", status_code=303)
+
+    @app.get("/signin")
+    @app.get("/app")
+    def dashboard_route():
+        """Client-side routes of the React dashboard. The page itself decides what to show."""
+        index = dashboard_dist / "index.html"
+        if index.is_file():
+            return FileResponse(index)
+        return RedirectResponse("/", status_code=303)
 
     @app.get("/login", response_class=HTMLResponse)
     def login_form(request: Request):
