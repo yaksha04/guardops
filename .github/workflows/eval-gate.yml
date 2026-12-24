@@ -53,10 +53,10 @@ jobs:
         run: docker build -f Dockerfile.cloud -t guardops-cloud .
 
   verify-live-deploy:
-    # CD check. Render auto-deploys main for guardops-yaksha04. This job does not
-    # start a second deploy, so it cannot race the auto-deploy. It waits for the
-    # live site to become healthy and to serve this commit's dashboard, and fails
-    # if that does not happen.
+    # CD. After the CI jobs pass on a push to main, this job triggers the Render
+    # deploy hook (stored as the RENDER_DEPLOY_HOOK_URL secret), then waits for
+    # the live site to become healthy and to serve this commit's dashboard, and
+    # fails if that does not happen.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [gate, docker-sandbox, cloud-image]
     runs-on: ubuntu-latest
@@ -68,5 +68,12 @@ jobs:
       - name: Build the dashboard for this commit
         working-directory: dashboard
         run: npm install && npm run build
-      - name: Wait for the Render auto-deploy and check the live site
+      - name: Trigger Render deploy hook
+        if: ${{ env.RENDER_DEPLOY_HOOK_URL != '' }}
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
+          sleep 15
+      - name: Wait for the Render deploy and check the live site
         run: python scripts/check_live_deploy.py --url https://guardops-yaksha04.onrender.com --timeout-seconds 900
