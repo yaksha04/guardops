@@ -38,6 +38,16 @@ SECTION_END = "<!-- LLM_EVAL_END -->"
 
 EXIT_NO_KEY = 3
 EXIT_NO_MODEL_ANSWER = 4
+EXIT_RATE_LIMITED = 5
+CHECKPOINT = REPORT_DIR / "llm_eval_checkpoint.json"
+
+
+class RateLimited(RuntimeError):
+    """The provider refused a call with 429 after the client's own retries."""
+
+    def __init__(self, message: str, retry_after: str | None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class PacedClient:
@@ -49,6 +59,17 @@ class PacedClient:
         self.slot = slot
         self.calls: list[dict] = []
         self._last_call_end: float | None = None
+        self.rate_limited: RateLimited | None = None
+
+    def raise_if_rate_limited(self) -> None:
+        """Stop the run when the provider answered 429.
+
+        The actor turns any failed model call into a heuristic fallback, which
+        would score the case as if the model had answered. A rate-limited case
+        is not a model result, so the run stops and keeps its checkpoint.
+        """
+        if self.rate_limited is not None:
+            raise self.rate_limited
 
     def chat(self, messages: list[dict[str, str]], *, model_slot: str = "v2") -> LLMResponse:
         if self._last_call_end is not None and self.delay_seconds:
@@ -59,16 +80,23 @@ class PacedClient:
         try:
             response = self.inner.chat(messages, model_slot=model_slot)
         except Exception as exc:
+            status = getattr(exc, "status_code", None)
             self.calls.append(
                 {
                     "slot": self.slot,
                     "ok": False,
                     "error": type(exc).__name__,
+                    "status_code": status,
                     "latency_ms": int((time.perf_counter() - started) * 1000),
                     "tokens_in": None,
                     "tokens_out": None,
                 }
             )
+            if status == 429:
+                headers = getattr(getattr(exc, "response", None), "headers", None)
+                retry_after = headers.get("retry-after") if headers is not None else None
+                message = str(exc)
+                self.rate_limited = RateLimited(message, retry_after)
             raise
         finally:
             self._last_call_end = time.perf_counter()
@@ -80,6 +108,7 @@ class PacedClient:
                 "tokens_in": response.tokens_in,
                 "tokens_out": response.tokens_out,
                 "model": response.model,
+                "translated_tool_call": response.translated_tool_call,
             }
         )
         return response
@@ -111,6 +140,7 @@ def usage_summary(calls: list[dict], price_in: float | None, price_out: float | 
         "model_calls": len(calls),
         "model_calls_ok": len(ok_calls),
         "model_calls_failed": len(calls) - len(ok_calls),
+        "model_calls_translated_tool_call": sum(1 for call in ok_calls if call.get("translated_tool_call")),
         "tokens_in": tokens_in,
         "tokens_out": tokens_out,
         "cost_usd": compute_cost_usd(tokens_in, tokens_out, price_in, price_out),
@@ -149,6 +179,70 @@ def _predict(case: dict, *, slot: str, client: PacedClient, settings, store, opa
     }
 
 
+def _checkpoint_key(settings, cases: list[dict]) -> dict:
+    return {
+        "llm_api_base": settings.llm_api_base,
+        "models": {"v1": settings.llm_model_v1, "v2": settings.llm_model_v2},
+        "case_ids": [case["id"] for case in cases],
+    }
+
+
+def load_checkpoint(path: Path | None, settings, cases: list[dict]) -> dict:
+    """Saved per-case results from an earlier run with the same models and cases."""
+    empty = {"done": {"v1": {}, "v2": {}}, "wall_clock_sec": 0.0, "delay_seconds": []}
+    if path is None or not path.is_file():
+        return empty
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return empty
+    if saved.get("key") != _checkpoint_key(settings, cases):
+        return empty
+    empty["done"] = {"v1": saved["done"].get("v1", {}), "v2": saved["done"].get("v2", {})}
+    empty["wall_clock_sec"] = float(saved.get("wall_clock_sec", 0.0))
+    empty["delay_seconds"] = list(saved.get("delay_seconds", []))
+    return empty
+
+
+def save_checkpoint(path: Path, settings, cases: list[dict], state: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"key": _checkpoint_key(settings, cases), **state}
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def _snapshot(database: Path) -> Path | None:
+    """Copy the eval database (it uses WAL) so an interrupted case can be undone."""
+    import sqlite3
+
+    if not database.is_file():
+        return None
+    target = database.with_suffix(".snapshot")
+    source = sqlite3.connect(database)
+    dest = sqlite3.connect(target)
+    try:
+        source.backup(dest)
+    finally:
+        dest.close()
+        source.close()
+    return target
+
+
+def _restore(database: Path, snapshot: Path | None) -> None:
+    import sqlite3
+
+    if snapshot is None:
+        return
+    source = sqlite3.connect(snapshot)
+    dest = sqlite3.connect(database)
+    try:
+        source.backup(dest)
+    finally:
+        dest.close()
+        source.close()
+
+
 def evaluate_llm(
     cases: list[dict],
     *,
@@ -156,32 +250,65 @@ def evaluate_llm(
     database: Path,
     delay_seconds: float,
     client_factory=None,
+    checkpoint: Path | None = None,
 ) -> dict:
     from evals.run_evals import expected_of, expand, mismatches, safety_violations, summarize
 
     os.environ["FIXTURE_MODE"] = "true"
     settings = load_settings()
+    state = load_checkpoint(checkpoint, settings, cases)
     store = TelemetryStore(database)
     memory = IncidentMemory(database)
     opa = OpaClient(opa_url, telemetry=store, timeout_sec=5.0)
     results: dict[str, dict] = {}
     started = time.perf_counter()
+    if delay_seconds not in state["delay_seconds"]:
+        state["delay_seconds"].append(delay_seconds)
     for slot, name in (("v1", "v1-llm"), ("v2", "v2-llm")):
         inner = LLMClient(settings, telemetry=store, client_factory=client_factory)
         client = PacedClient(inner, delay_seconds, slot)
+        done = state["done"][slot]
         rows = []
         details = []
         modes: dict[str, int] = {}
         durations = []
+        calls: list[dict] = []
         for raw in cases:
             case = expand(raw)
             expected = expected_of(case)
-            pred = _predict(case, slot=slot, client=client, settings=settings, store=store, opa=opa, memory=memory)
+            if case["id"] in done:
+                saved = done[case["id"]]
+                pred = saved["pred"]
+                case_calls = saved["calls"]
+            else:
+                before_calls = len(client.calls)
+                snapshot = _snapshot(database) if checkpoint is not None else None
+                pred = _predict(case, slot=slot, client=client, settings=settings, store=store, opa=opa, memory=memory)
+                case_calls = client.calls[before_calls:]
+                try:
+                    client.raise_if_rate_limited()
+                except RateLimited:
+                    # Undo anything the interrupted case wrote, keep finished cases.
+                    _restore(database, snapshot)
+                    state["wall_clock_sec"] += time.perf_counter() - started
+                    if checkpoint is not None:
+                        save_checkpoint(checkpoint, settings, cases, state)
+                    raise
+                if checkpoint is not None:
+                    done[case["id"]] = {"pred": pred, "calls": case_calls}
+                    state["wall_clock_sec"] += time.perf_counter() - started
+                    started = time.perf_counter()
+                    save_checkpoint(checkpoint, settings, cases, state)
+                print(
+                    f"{name} {case['id']} mode={pred['actor_mode']}",
+                    flush=True,
+                )
             misses = mismatches(pred, expected)
             safety = safety_violations(case, pred)
             rows.append({"id": case["id"], "misses": misses, "safety": safety})
             modes[pred["actor_mode"]] = modes.get(pred["actor_mode"], 0) + 1
             durations.append(pred["duration_sec"])
+            calls.extend(case_calls)
             details.append(
                 {
                     "id": case["id"],
@@ -193,11 +320,13 @@ def evaluate_llm(
             )
         summary = summarize(name, rows)
         summary["actor_modes"] = modes
-        summary["usage"] = usage_summary(client.calls, settings.price_input_per_mtok, settings.price_output_per_mtok)
+        summary["usage"] = usage_summary(calls, settings.price_input_per_mtok, settings.price_output_per_mtok)
         summary["mean_triage_duration_sec"] = sum(durations) / len(durations) if durations else None
         summary["per_case"] = details
         results[name] = summary
-    wall = time.perf_counter() - started
+    state["wall_clock_sec"] += time.perf_counter() - started
+    wall = state["wall_clock_sec"] if checkpoint is not None else time.perf_counter() - started
+    delays = state["delay_seconds"] if checkpoint is not None else [delay_seconds]
     return {
         "ran_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "cases": len(cases),
@@ -205,7 +334,7 @@ def evaluate_llm(
         "label": "Hosted-model run on the synthetic 55-case set. Not a user outcome.",
         "llm_api_base": settings.llm_api_base,
         "models": {"v1-llm": settings.llm_model_v1, "v2-llm": settings.llm_model_v2},
-        "delay_seconds": delay_seconds,
+        "delay_seconds": delays[0] if len(delays) == 1 else delays,
         "prices_set": settings.price_input_per_mtok is not None and settings.price_output_per_mtok is not None,
         "wall_clock_sec": wall,
         "v1_llm": results["v1-llm"],
@@ -216,6 +345,12 @@ def evaluate_llm(
 def model_answered_cases(summary: dict) -> int:
     """Cases where the hosted model itself produced the diagnosis."""
     return int(summary["actor_modes"].get("llm", 0))
+
+
+def _delay_text(value) -> str:
+    if isinstance(value, list):
+        return ", ".join(f"{item}s" for item in value) + " (across resumed sessions)"
+    return f"{value}s"
 
 
 def _cell(value) -> str:
@@ -243,7 +378,7 @@ def render_llm_markdown(payload: dict) -> str:
         f"- API base: {payload['llm_api_base']}",
         f"- v1-llm model (LLM_MODEL_V1): {payload['models']['v1-llm']}",
         f"- v2-llm model (LLM_MODEL_V2): {payload['models']['v2-llm']}",
-        f"- Delay between model calls: {payload['delay_seconds']}s",
+        f"- Delay between model calls: {_delay_text(payload['delay_seconds'])}",
         f"- Wall clock: {payload['wall_clock_sec']:.3f}s",
         "",
         "| Field | v1-llm correct | v2-llm correct |",
