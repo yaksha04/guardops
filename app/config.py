@@ -73,6 +73,8 @@ class Settings:
     session_max_age_sec: int = 8 * 60 * 60
     guardops_env: str = "dev"
     bind_host: str = "127.0.0.1"
+    # Optional PostgreSQL URL for sign-in accounts. Empty keeps accounts in the SQLite file.
+    database_url: str = ""
 
     @property
     def llm_configured(self) -> bool:
@@ -100,6 +102,7 @@ def load_settings() -> Settings:
         cookie_secure=_flag("COOKIE_SECURE", False),
         opa_url=os.environ.get("OPA_URL", "http://127.0.0.1:8181").rstrip("/"),
         database_path=db_path,
+        database_url=os.environ.get("DATABASE_URL", "").strip(),
         github_token=os.environ.get("GITHUB_TOKEN", ""),
         github_api_base=os.environ.get("GITHUB_API_BASE", "https://api.github.com").rstrip("/"),
         github_owner=os.environ.get("GITHUB_DEFAULT_OWNER", "example-org"),

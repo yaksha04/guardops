@@ -1,6 +1,21 @@
 import { useState } from "react";
 import { login, signup } from "../api.js";
 
+/**
+ * Ask the browser to save the username and password through the standard
+ * Credential Management API. Browsers without it, or that decline, are ignored.
+ */
+async function rememberCredentials(username, password) {
+  if (typeof window !== "undefined" && "PasswordCredential" in window && navigator.credentials?.store) {
+    try {
+      const cred = new window.PasswordCredential({ id: username.trim(), password });
+      await navigator.credentials.store(cred);
+    } catch {
+      // Ignore browsers that block or decline Credential Management API.
+    }
+  }
+}
+
 export default function LoginView({ onLogin, onBack, initialMode = "existing" }) {
   const [mode, setMode] = useState(initialMode);
   const [username, setUsername] = useState("");
@@ -17,12 +32,13 @@ export default function LoginView({ onLogin, onBack, initialMode = "existing" })
     setConfirm("");
   }
 
-  async function submit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
       const session = isNew ? await signup(username, password, confirm) : await login(username, password);
+      await rememberCredentials(username, password);
       onLogin(session);
     } catch (err) {
       setError(err.message);
@@ -44,7 +60,13 @@ export default function LoginView({ onLogin, onBack, initialMode = "existing" })
           </button>
         </header>
         <main className="glass-auth">
-          <form className="glass-card glass-auth-card" onSubmit={submit}>
+          <form
+              className="glass-card glass-auth-card"
+              method="post"
+              action={isNew ? "/api/signup" : "/api/login"}
+              autoComplete="on"
+              onSubmit={handleSubmit}
+            >
             <p className="glass-eyebrow">{isNew ? "New user" : "Existing user"}</p>
             <h1>{isNew ? "Create your account" : "Welcome back"}</h1>
             <div className="glass-switch" role="tablist" aria-label="Account type">
@@ -76,6 +98,7 @@ export default function LoginView({ onLogin, onBack, initialMode = "existing" })
             <label htmlFor="username">Username</label>
             <input
               id="username"
+              name="username"
               className="glass-input"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
@@ -85,6 +108,7 @@ export default function LoginView({ onLogin, onBack, initialMode = "existing" })
             <label htmlFor="password">Password</label>
             <input
               id="password"
+              name="password"
               className="glass-input"
               type="password"
               value={password}
@@ -96,6 +120,7 @@ export default function LoginView({ onLogin, onBack, initialMode = "existing" })
                 <label htmlFor="confirm">Confirm password</label>
                 <input
                   id="confirm"
+                  name="confirm"
                   className="glass-input"
                   type="password"
                   value={confirm}

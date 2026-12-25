@@ -59,7 +59,7 @@ Public URL: https://guardops-yaksha04.onrender.com
 
 Health check: `GET /health` returns `status: ok` and `opa: reachable` when the policy sidecar answers.
 
-The free Render disk is ephemeral, so accounts created on the sign-in page can disappear when the service redeploys or restarts. The demo account comes from environment variables and keeps working.
+The free Render disk is ephemeral, so accounts created on the sign-in page and stored in SQLite can disappear when the service redeploys or restarts. Set the optional `DATABASE_URL` to a Render PostgreSQL connection string and those accounts are stored in PostgreSQL instead, which survives redeploys and restarts. The demo account comes from environment variables and keeps working.
 
 ## Hugging Face Space
 
@@ -87,6 +87,7 @@ From `.env.example` and `app/config.py`. Values that are secrets belong in the h
 | `GUARDOPS_BIND_HOST` | `127.0.0.1` | Bind address; a non-loopback bind enforces the shared-deploy checks |
 | `OPA_URL` | `http://127.0.0.1:8181` | Policy sidecar |
 | `DATABASE_PATH` | `data/guardops.sqlite` | SQLite file |
+| `DATABASE_URL` | empty | Optional PostgreSQL URL (`postgres://` or `postgresql://`) for sign-in accounts. Empty keeps them in the SQLite file. Use the internal connection string from a database in the same region. |
 | `GITHUB_TOKEN` | empty | GitHub token for live mode |
 | `GITHUB_API_BASE` | `https://api.github.com` | GitHub API base |
 | `GITHUB_DEFAULT_OWNER` | `example-org` | Owner recorded on triages and draft PRs |
