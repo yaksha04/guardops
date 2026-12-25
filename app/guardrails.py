@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.auth import csrf_ok, read_session
+from app.auth import COOKIE, csrf_ok, read_session
 from app.telemetry import TelemetryStore
 from app.workspaces import can_approve, can_manage_workspace, ensure_active_workspace, record_rbac_denial
 
@@ -197,8 +197,7 @@ def evaluate_guardrails(
 
 
 def _session(request: Request) -> dict[str, Any] | None:
-    settings = request.app.state.settings
-    return read_session(request.cookies.get(settings.session_cookie_name), settings.secret_key)
+    return read_session(request.app.state.settings, request.cookies.get(COOKIE))
 
 
 async def _json_body(request: Request) -> dict[str, Any]:
