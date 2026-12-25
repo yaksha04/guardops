@@ -133,8 +133,44 @@ class TelemetryStore:
                 );
 
                 CREATE INDEX IF NOT EXISTS idx_installations_provider ON app_installations(provider);
+
+                CREATE TABLE IF NOT EXISTS workspaces (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    slug TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    created_by TEXT NOT NULL,
+                    policy_json TEXT NOT NULL,
+                    byok_provider TEXT NOT NULL DEFAULT 'none',
+                    byok_model TEXT NOT NULL DEFAULT '',
+                    byok_api_base TEXT NOT NULL DEFAULT '',
+                    byok_key_enc TEXT NOT NULL DEFAULT '',
+                    byok_key_hint TEXT NOT NULL DEFAULT ''
+                );
+
+                CREATE TABLE IF NOT EXISTS workspace_members (
+                    workspace_id TEXT NOT NULL,
+                    username TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    added_at TEXT NOT NULL,
+                    added_by TEXT NOT NULL DEFAULT '',
+                    PRIMARY KEY (workspace_id, username)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_ws_members_user ON workspace_members(username);
+
+                CREATE TABLE IF NOT EXISTS user_active_workspace (
+                    username TEXT PRIMARY KEY,
+                    workspace_id TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
+            cols = {row["name"] for row in conn.execute("PRAGMA table_info(audit_events)").fetchall()}
+            if "workspace_id" not in cols:
+                conn.execute("ALTER TABLE audit_events ADD COLUMN workspace_id TEXT")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_workspace ON audit_events(workspace_id)")
 
     def record_event(
         self,
@@ -201,17 +237,19 @@ class TelemetryStore:
         reasons: list[str],
         redacted_input: object,
         triage_id: str | None = None,
+        workspace_id: str | None = None,
     ) -> int:
-        """Persist an OPA decision. `redacted_input` must already be scrubbed."""
+        """Persist an OPA or RBAC audit decision. `redacted_input` must already be scrubbed."""
         with self._connect() as conn:
             cursor = conn.execute(
                 """
-                INSERT INTO audit_events (created_at, triage_id, action, allow, reasons, input_redacted)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO audit_events (created_at, triage_id, workspace_id, action, allow, reasons, input_redacted)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     _utc_now(),
                     triage_id,
+                    workspace_id,
                     action,
                     1 if allow else 0,
                     json.dumps(reasons),
@@ -220,22 +258,33 @@ class TelemetryStore:
             )
             return int(cursor.lastrowid)
 
-    def recent_audit(self, limit: int = 20, triage_id: str | None = None) -> list[dict]:
+    def recent_audit(
+        self,
+        limit: int = 20,
+        triage_id: str | None = None,
+        workspace_id: str | None = None,
+    ) -> list[dict]:
         query = "SELECT * FROM audit_events"
-        args: tuple[object, ...]
-        if triage_id is None:
-            query += " ORDER BY id DESC LIMIT ?"
-            args = (limit,)
-        else:
-            query += " WHERE triage_id = ? ORDER BY id DESC LIMIT ?"
-            args = (triage_id, limit)
+        clauses: list[str] = []
+        args_list: list[object] = []
+        if triage_id is not None:
+            clauses.append("triage_id = ?")
+            args_list.append(triage_id)
+        if workspace_id is not None:
+            clauses.append("workspace_id = ?")
+            args_list.append(workspace_id)
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " ORDER BY id DESC LIMIT ?"
+        args_list.append(limit)
         with self._connect() as conn:
-            rows = conn.execute(query, args).fetchall()
+            rows = conn.execute(query, tuple(args_list)).fetchall()
         return [
             {
                 "id": row["id"],
                 "created_at": row["created_at"],
                 "triage_id": row["triage_id"],
+                "workspace_id": row["workspace_id"],
                 "action": row["action"],
                 "allow": bool(row["allow"]),
                 "reasons": json.loads(row["reasons"]),
@@ -498,3 +547,212 @@ class TelemetryStore:
                 }
             )
         return base
+
+    # ------------------------------------------------------------------
+    # Team Workspaces, RBAC, Visual Policy & Encrypted BYOK persistence
+    # ------------------------------------------------------------------
+
+    def create_workspace(
+        self,
+        *,
+        workspace_id: str,
+        name: str,
+        slug: str,
+        created_by: str,
+        policy: dict,
+    ) -> dict:
+        now = _utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO workspaces (
+                    id, name, slug, created_at, updated_at, created_by, policy_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (workspace_id, name, slug, now, now, created_by, json.dumps(policy, sort_keys=True)),
+            )
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO workspace_members (
+                    workspace_id, username, role, added_at, added_by
+                ) VALUES (?, ?, 'owner', ?, ?)
+                """,
+                (workspace_id, created_by, now, created_by),
+            )
+            row = conn.execute("SELECT * FROM workspaces WHERE id = ?", (workspace_id,)).fetchone()
+        return self._workspace_row_to_dict(row)
+
+    def get_workspace(self, workspace_id: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM workspaces WHERE id = ?", (workspace_id,)).fetchone()
+        return self._workspace_row_to_dict(row) if row is not None else None
+
+    def list_user_workspaces(self, username: str) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT w.*, m.role AS member_role
+                FROM workspaces w
+                JOIN workspace_members m ON m.workspace_id = w.id
+                WHERE m.username = ?
+                ORDER BY w.created_at ASC, w.id ASC
+                """,
+                (username,),
+            ).fetchall()
+        results = []
+        for row in rows:
+            item = self._workspace_row_to_dict(row)
+            item["role"] = row["member_role"]
+            results.append(item)
+        return results
+
+    def get_member_role(self, workspace_id: str, username: str) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT role FROM workspace_members WHERE workspace_id = ? AND username = ?",
+                (workspace_id, username),
+            ).fetchone()
+        return str(row["role"]) if row is not None else None
+
+    def upsert_workspace_member(
+        self,
+        *,
+        workspace_id: str,
+        username: str,
+        role: str,
+        added_by: str,
+    ) -> dict:
+        now = _utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO workspace_members (workspace_id, username, role, added_at, added_by)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(workspace_id, username) DO UPDATE SET
+                    role = excluded.role,
+                    added_at = excluded.added_at,
+                    added_by = excluded.added_by
+                """,
+                (workspace_id, username, role, now, added_by),
+            )
+            row = conn.execute(
+                "SELECT * FROM workspace_members WHERE workspace_id = ? AND username = ?",
+                (workspace_id, username),
+            ).fetchone()
+        return {
+            "workspace_id": row["workspace_id"],
+            "username": row["username"],
+            "role": row["role"],
+            "added_at": row["added_at"],
+            "added_by": row["added_by"],
+        }
+
+    def list_workspace_members(self, workspace_id: str) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT workspace_id, username, role, added_at, added_by
+                FROM workspace_members
+                WHERE workspace_id = ?
+                ORDER BY
+                    CASE role WHEN 'owner' THEN 0 WHEN 'approver' THEN 1 ELSE 2 END,
+                    username ASC
+                """,
+                (workspace_id,),
+            ).fetchall()
+        return [
+            {
+                "workspace_id": row["workspace_id"],
+                "username": row["username"],
+                "role": row["role"],
+                "added_at": row["added_at"],
+                "added_by": row["added_by"],
+            }
+            for row in rows
+        ]
+
+    def get_active_workspace_id(self, username: str) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT workspace_id FROM user_active_workspace WHERE username = ?",
+                (username,),
+            ).fetchone()
+        return str(row["workspace_id"]) if row is not None else None
+
+    def set_active_workspace_id(self, username: str, workspace_id: str) -> None:
+        now = _utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO user_active_workspace (username, workspace_id, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(username) DO UPDATE SET
+                    workspace_id = excluded.workspace_id,
+                    updated_at = excluded.updated_at
+                """,
+                (username, workspace_id, now),
+            )
+
+    def update_workspace_policy(self, workspace_id: str, policy: dict) -> dict | None:
+        now = _utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE workspaces SET policy_json = ?, updated_at = ? WHERE id = ?",
+                (json.dumps(policy, sort_keys=True), now, workspace_id),
+            )
+            row = conn.execute("SELECT * FROM workspaces WHERE id = ?", (workspace_id,)).fetchone()
+        return self._workspace_row_to_dict(row) if row is not None else None
+
+    def update_workspace_byok(
+        self,
+        workspace_id: str,
+        *,
+        provider: str,
+        model: str,
+        api_base: str,
+        key_enc: str,
+        key_hint: str,
+    ) -> dict | None:
+        now = _utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE workspaces
+                SET byok_provider = ?, byok_model = ?, byok_api_base = ?,
+                    byok_key_enc = ?, byok_key_hint = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (provider, model, api_base, key_enc, key_hint, now, workspace_id),
+            )
+            row = conn.execute("SELECT * FROM workspaces WHERE id = ?", (workspace_id,)).fetchone()
+        return self._workspace_row_to_dict(row) if row is not None else None
+
+    def clear_workspace_byok(self, workspace_id: str) -> dict | None:
+        return self.update_workspace_byok(
+            workspace_id,
+            provider="none",
+            model="",
+            api_base="",
+            key_enc="",
+            key_hint="",
+        )
+
+    @staticmethod
+    def _workspace_row_to_dict(row: sqlite3.Row) -> dict:
+        return {
+            "id": row["id"],
+            "name": row["name"],
+            "slug": row["slug"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+            "created_by": row["created_by"],
+            "policy": json.loads(row["policy_json"]),
+            "byok": {
+                "provider": row["byok_provider"],
+                "model": row["byok_model"],
+                "api_base": row["byok_api_base"],
+                "configured": bool(row["byok_key_enc"] and row["byok_provider"] != "none"),
+                "key_hint": row["byok_key_hint"],
+            },
+            "_byok_key_enc": row["byok_key_enc"],
+        }

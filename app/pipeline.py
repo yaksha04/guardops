@@ -48,6 +48,8 @@ def run_triage(
     sample_id: str = "",
     llm: LLMClient | None = None,
     model_slot: str = "v2",
+    workspace_id: str | None = None,
+    workspace_policy: dict | None = None,
 ) -> dict:
     """Run the pipeline and persist the outcome. Raises ValueError on an empty or huge log."""
     if not logs.strip():
@@ -93,9 +95,17 @@ def run_triage(
         line_map=scrub.line_map if scrub.windowed else None,
     )
     sandbox = _sandbox(result.remediation, clean_workspace, root_cause, critic.verified, settings, contract)
-    base = _policy_base(root_cause, result.remediation, critic.verified, sandbox.passed)
-    current = _decisions(opa, base, human_approved, triage_id)
-    if_approved = current if human_approved else _decisions(opa, base, True, triage_id)
+    base = _policy_base(
+        root_cause,
+        result.remediation,
+        critic.verified,
+        sandbox.passed,
+        target_branch=ctx.branch,
+        workspace_id=workspace_id,
+        workspace_policy=workspace_policy,
+    )
+    current = _decisions(opa, base, human_approved, triage_id, workspace_id=workspace_id)
+    if_approved = current if human_approved else _decisions(opa, base, True, triage_id, workspace_id=workspace_id)
     duration = time.perf_counter() - started
     store.record_event(
         "triage",
@@ -107,6 +117,7 @@ def run_triage(
     )
     payload = {
         "id": triage_id,
+        "workspace_id": workspace_id,
         "sample_id": sample_id,
         "owner": owner,
         "repo": repo,
@@ -162,12 +173,27 @@ def open_draft_pr(
     opa: OpaClient,
     memory: IncidentMemory,
     github: GitHubTools,
+    workspace_id: str | None = None,
+    workspace_policy: dict | None = None,
 ) -> dict:
     """Re-check the stored triage and open a draft PR only if OPA allows it now."""
     stored = store.load_triage(triage_id)
     if stored is None:
         return {"ok": False, "error": "triage not found", "reasons": ["missing"]}
-    decision, root, fix, sandbox = _recheck(stored, opa, settings, triage_id)
+    eff_ws_id = workspace_id or stored.get("workspace_id")
+    eff_policy = workspace_policy
+    if eff_policy is None and eff_ws_id:
+        ws = store.get_workspace(str(eff_ws_id))
+        if ws is not None:
+            eff_policy = ws.get("policy")
+    decision, root, fix, sandbox = _recheck(
+        stored,
+        opa,
+        settings,
+        triage_id,
+        workspace_id=str(eff_ws_id) if eff_ws_id else None,
+        workspace_policy=eff_policy,
+    )
     if not decision.allow:
         stored["policy_if_approved"] = {
             **stored.get("policy_if_approved", {}),
@@ -262,7 +288,15 @@ def build_triage_request(fields: dict) -> dict:
     }
 
 
-def _recheck(stored: dict, opa: OpaClient, settings: Settings, triage_id: str):
+def _recheck(
+    stored: dict,
+    opa: OpaClient,
+    settings: Settings,
+    triage_id: str,
+    *,
+    workspace_id: str | None = None,
+    workspace_policy: dict | None = None,
+):
     root = RootCause.model_validate(stored["root_cause"])
     fix = Remediation.model_validate(stored["remediation"])
     contract = _contract()
@@ -277,8 +311,19 @@ def _recheck(stored: dict, opa: OpaClient, settings: Settings, triage_id: str):
         contract=contract,
     )
     sandbox = _sandbox(fix, stored["workspace"], root, critic.verified, settings, contract)
-    base = _policy_base(root, fix, critic.verified, sandbox.passed)
-    decision = opa.authorize({**base, "action": "create_draft_pr", "human_approved": True}, triage_id=triage_id)
+    base = _policy_base(
+        root,
+        fix,
+        critic.verified,
+        sandbox.passed,
+        target_branch=str(stored.get("branch") or ""),
+        workspace_id=workspace_id,
+        workspace_policy=workspace_policy,
+    )
+    decision = opa.authorize(
+        {**base, "action": "create_draft_pr", "human_approved": True},
+        triage_id=triage_id,
+    )
     return decision, root, fix, sandbox
 
 
@@ -297,21 +342,47 @@ def _sandbox(fix: Remediation, workspace: dict, root: RootCause, critic_ok: bool
     )
 
 
-def _policy_base(root: RootCause, fix: Remediation, critic_ok: bool, sandbox_passed: bool) -> dict:
-    return {
+def _policy_base(
+    root: RootCause,
+    fix: Remediation,
+    critic_ok: bool,
+    sandbox_passed: bool,
+    *,
+    target_branch: str = "",
+    workspace_id: str | None = None,
+    workspace_policy: dict | None = None,
+) -> dict:
+    doc: dict = {
         "human_approved": False,
         "critic_verified": critic_ok,
         "confidence": root.confidence,
         "injection_detected": root.injection_detected,
         "touches_protected_branch": fix.touches_protected_branch,
         "sandbox_passed": sandbox_passed,
+        "target_branch": target_branch,
+        "files_changed": list(fix.files_changed),
     }
+    if workspace_id:
+        doc["workspace_id"] = workspace_id
+    if workspace_policy is not None:
+        doc["workspace_policy"] = workspace_policy
+    return doc
 
 
-def _decisions(opa: OpaClient, base: dict, human_approved: bool, triage_id: str) -> dict:
+def _decisions(
+    opa: OpaClient,
+    base: dict,
+    human_approved: bool,
+    triage_id: str,
+    *,
+    workspace_id: str | None = None,
+) -> dict:
     decisions = {}
     for action in _WRITE_ACTIONS:
-        decision = opa.authorize({**base, "action": action, "human_approved": human_approved}, triage_id=triage_id)
+        decision = opa.authorize(
+            {**base, "action": action, "human_approved": human_approved},
+            triage_id=triage_id,
+        )
         decisions[action] = _decision_dict(decision)
     return decisions
 

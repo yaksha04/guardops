@@ -136,3 +136,85 @@ test_denied_pr_names_sandbox_and_approval if {
 	"sandbox_required" in decision.reasons
 	"human_approval_required" in decision.reasons
 }
+
+test_workspace_policy_denies_protected_branch if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_draft_pr",
+		"sandbox_passed": true,
+		"target_branch": "release/v1",
+		"files_changed": ["requirements.txt"],
+		"workspace_policy": {
+			"protected_branches": ["main", "release/v1"],
+			"protected_paths": [".github/workflows/"],
+			"min_confidence": 0.7,
+		},
+	})
+	decision.allow == false
+	"workspace_protected_branch" in decision.reasons
+}
+
+test_workspace_policy_denies_protected_path_exact if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_draft_pr",
+		"sandbox_passed": true,
+		"target_branch": "fix/deps",
+		"files_changed": ["requirements.txt"],
+		"workspace_policy": {
+			"protected_branches": ["main"],
+			"protected_paths": ["requirements.txt"],
+			"min_confidence": 0.7,
+		},
+	})
+	decision.allow == false
+	"workspace_protected_path" in decision.reasons
+}
+
+test_workspace_policy_denies_protected_path_prefix if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_draft_pr",
+		"sandbox_passed": true,
+		"target_branch": "fix/payments",
+		"files_changed": ["payments/stripe_client.py"],
+		"workspace_policy": {
+			"protected_branches": ["main"],
+			"protected_paths": ["payments/"],
+			"min_confidence": 0.7,
+		},
+	})
+	decision.allow == false
+	"workspace_protected_path" in decision.reasons
+}
+
+test_workspace_policy_denies_low_confidence if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_draft_pr",
+		"sandbox_passed": true,
+		"confidence": 0.85,
+		"target_branch": "fix/deps",
+		"files_changed": ["requirements.txt"],
+		"workspace_policy": {
+			"protected_branches": ["main"],
+			"protected_paths": ["infra/"],
+			"min_confidence": 0.95,
+		},
+	})
+	decision.allow == false
+	"workspace_low_confidence" in decision.reasons
+}
+
+test_workspace_policy_allows_safe_patch if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_draft_pr",
+		"sandbox_passed": true,
+		"confidence": 0.92,
+		"target_branch": "fix/deps",
+		"files_changed": ["requirements.txt"],
+		"workspace_policy": {
+			"protected_branches": ["main", "production"],
+			"protected_paths": ["infra/", ".github/workflows/"],
+			"min_confidence": 0.75,
+		},
+	})
+	decision.allow == true
+	"tier2_draft_pr_sandbox" in decision.reasons
+}

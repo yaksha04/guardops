@@ -102,3 +102,53 @@ export function simulateSlackAction(csrf, triageId, action) {
     body: JSON.stringify({ csrf, triage_id: triageId, action }),
   });
 }
+
+export function getCurrentWorkspace() {
+  return request("/api/workspaces/current");
+}
+
+export function createWorkspace(csrf, name) {
+  return request("/api/workspaces", {
+    method: "POST",
+    body: JSON.stringify({ csrf, name }),
+  });
+}
+
+export function switchWorkspace(csrf, wsId) {
+  return request(`/api/workspaces/${encodeURIComponent(wsId)}/switch`, {
+    method: "POST",
+    body: JSON.stringify({ csrf }),
+  });
+}
+
+export function upsertWorkspaceMember(csrf, wsId, username, role) {
+  return request(`/api/workspaces/${encodeURIComponent(wsId)}/members`, {
+    method: "POST",
+    body: JSON.stringify({ csrf, username, role }),
+  });
+}
+
+export function updateWorkspacePolicy(csrf, wsId, policy) {
+  return request(`/api/workspaces/${encodeURIComponent(wsId)}/policy`, {
+    method: "PUT",
+    body: JSON.stringify({ csrf, ...policy }),
+  });
+}
+
+export function updateWorkspaceByok(csrf, wsId, byok) {
+  return request(`/api/workspaces/${encodeURIComponent(wsId)}/byok`, {
+    method: "PUT",
+    body: JSON.stringify({ csrf, ...byok }),
+  });
+}
+
+export function clearWorkspaceByok(csrf, wsId) {
+  return request(`/api/workspaces/${encodeURIComponent(wsId)}/byok`, {
+    method: "DELETE",
+    body: JSON.stringify({ csrf }),
+  });
+}
+
+export function getAuditExportUrl(wsId, format = "json") {
+  return `/api/workspaces/${encodeURIComponent(wsId)}/audit/export?format=${encodeURIComponent(format)}`;
+}
