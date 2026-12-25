@@ -75,6 +75,9 @@ class Settings:
     bind_host: str = "127.0.0.1"
     # Optional PostgreSQL URL for sign-in accounts. Empty keeps accounts in the SQLite file.
     database_url: str = ""
+    # Optional GitHub webhook HMAC-SHA256 secret and public dashboard base URL for Slack links.
+    github_webhook_secret: str = ""
+    guardops_public_url: str = ""
 
     @property
     def llm_configured(self) -> bool:
@@ -115,4 +118,6 @@ def load_settings() -> Settings:
         sandbox_docker_image=os.environ.get("SANDBOX_DOCKER_IMAGE", "python:3.11-alpine"),
         guardops_env=os.environ.get("GUARDOPS_ENV", "dev").strip().lower() or "dev",
         bind_host=os.environ.get("GUARDOPS_BIND_HOST", "127.0.0.1").strip() or "127.0.0.1",
+        github_webhook_secret=os.environ.get("GITHUB_WEBHOOK_SECRET", "").strip(),
+        guardops_public_url=os.environ.get("GUARDOPS_PUBLIC_URL", "").strip().rstrip("/"),
     )

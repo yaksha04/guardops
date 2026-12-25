@@ -16,7 +16,7 @@ Before vs After. Eval cells come from `evals/reports/latest.json` (run at 2026-1
 
 GuardOps is an FDE-style assistant for startup DevOps engineers and open-source maintainers. It retrieves similar verified incidents, proposes a concrete patch, tests that patch in an isolated sandbox, and opens a human-approved draft GitHub pull request. A fail-closed OPA gateway sits in front of every tool call.
 
-The differentiator is verification. The product does not stop at a diagnosis.
+The differentiator is verification. The product does not stop at a diagnosis. It also supports 24/7 **CI Auto-Trigger** via HMAC-verified GitHub `workflow_run` webhooks (`POST /api/webhooks/github`), automatically scrubbing, triaging, sandbox-verifying fixes, and alerting Slack while still requiring human approval before any PR is opened.
 
 ## Documentation
 

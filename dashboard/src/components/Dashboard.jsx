@@ -1,5 +1,15 @@
 import { useEffect, useState } from "react";
-import { approveTriage, getActivity, getHealth, getSamples, logout, runTriage } from "../api.js";
+import {
+  approveTriage,
+  getActivity,
+  getHealth,
+  getSamples,
+  getTriage,
+  getWebhookEvents,
+  logout,
+  runTriage,
+  simulateWebhook,
+} from "../api.js";
 import ResultPanel from "./ResultPanel.jsx";
 
 const EMPTY_FORM = {
@@ -18,6 +28,7 @@ export default function Dashboard({ session, onLogout, onHome }) {
   const [samples, setSamples] = useState([]);
   const [activity, setActivity] = useState([]);
   const [health, setHealth] = useState(null);
+  const [webhookData, setWebhookData] = useState({ config: null, events: [] });
   const [form, setForm] = useState(EMPTY_FORM);
   const [triage, setTriage] = useState(null);
   const [error, setError] = useState("");
@@ -26,15 +37,54 @@ export default function Dashboard({ session, onLogout, onHome }) {
   useEffect(() => {
     getSamples().then(setSamples).catch((err) => setError(err.message));
     refreshSide();
+
+    const params = new URLSearchParams(window.location.search);
+    const linkedTriageId = params.get("triage");
+    if (linkedTriageId) {
+      loadTriageById(linkedTriageId);
+    }
   }, []);
 
   function refreshSide() {
     getHealth().then(setHealth).catch(() => setHealth({ opa: "unreachable" }));
     getActivity().then(setActivity).catch(() => setActivity([]));
+    getWebhookEvents()
+      .then(setWebhookData)
+      .catch(() => setWebhookData({ config: null, events: [] }));
   }
 
   function update(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  async function loadTriageById(triageId) {
+    setBusy(`load:${triageId}`);
+    setError("");
+    try {
+      const loaded = await getTriage(triageId);
+      setTriage(loaded);
+      setTimeout(() => jump("result"), 50);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function triggerSimulatedWebhook() {
+    setBusy("simulate-webhook");
+    setError("");
+    try {
+      const res = await simulateWebhook(csrf, { scenario: "missing-requests" });
+      if (res.triage) {
+        setTriage(res.triage);
+      }
+      refreshSide();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
   }
 
   async function submitSample(sampleId) {
@@ -89,9 +139,23 @@ export default function Dashboard({ session, onLogout, onHome }) {
   const opaUp = health?.opa === "reachable";
   const durations = activity.map((row) => row.triage_duration_sec).filter((value) => value != null).map(Number);
   const avgDuration = durations.length ? durations.reduce((sum, value) => sum + value, 0) / durations.length : null;
+  const whConfig = webhookData.config;
+  const whEvents = webhookData.events || [];
 
   function jump(id) {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function statusTone(status) {
+    if (status === "triaged") return "good";
+    if (status === "blocked" || status === "failed") return "bad";
+    return "wait";
+  }
+
+  function formatSlackStatus(ev) {
+    if (ev.slack_notified) return "sent";
+    if (ev.slack_status === "webhook_not_configured") return "not configured";
+    return ev.slack_status || "—";
   }
 
   return (
@@ -107,6 +171,7 @@ export default function Dashboard({ session, onLogout, onHome }) {
         <nav className="ops-nav" aria-label="Dashboard sections">
           <p className="ops-nav-label">Dashboards</p>
           <button type="button" className="ops-nav-item active" onClick={() => jump("overview")}>Overview</button>
+          <button type="button" className="ops-nav-item" onClick={() => jump("webhooks")}>CI Auto-Trigger</button>
           <button type="button" className="ops-nav-item" onClick={() => jump("explore")}>Explore a log</button>
           <button type="button" className="ops-nav-item" onClick={() => jump("result")}>Triage result</button>
           <button type="button" className="ops-nav-item" onClick={() => jump("activity")}>Recent triages</button>
@@ -166,6 +231,99 @@ export default function Dashboard({ session, onLogout, onHome }) {
               tone={triage ? (triage.sandbox.passed ? "good" : "bad") : ""}
               note={triage ? triage.root_cause.category : "Run a sample or paste a log"}
             />
+          </section>
+
+          <section id="webhooks" className="ops-panel" aria-label="CI Auto-Trigger">
+            <div className="ops-panel-head ops-webhook-head">
+              <div>
+                <h2>CI Auto-Trigger (GitHub Webhook)</h2>
+                <span className="ops-panel-meta">
+                  Auto-triages failed <code>workflow_run</code> builds in the background, verifies fixes in sandbox, and alerts Slack — never opens a PR without your click.
+                </span>
+              </div>
+              <button
+                className="ops-btn primary"
+                type="button"
+                onClick={triggerSimulatedWebhook}
+                disabled={Boolean(busy)}
+              >
+                {busy === "simulate-webhook" ? "Simulating…" : "Simulate Failed CI Webhook"}
+              </button>
+            </div>
+
+            <div className="ops-webhook-status">
+              <span className="ops-chip">
+                Endpoint: <code>POST {whConfig?.endpoint_path || "/api/webhooks/github"}</code>
+              </span>
+              <span
+                className={`ops-chip ${
+                  whConfig?.secret_configured ? "good" : whConfig?.fail_closed ? "bad" : ""
+                }`}
+              >
+                {whConfig?.secret_configured
+                  ? "HMAC-SHA256 active"
+                  : whConfig?.fail_closed
+                    ? "Fail-closed (secret unset)"
+                    : "Local dev (secret unset)"}
+              </span>
+              <span className={`ops-chip ${whConfig?.slack_configured ? "good" : ""}`}>
+                {whConfig?.slack_configured ? "Slack alerts active" : "Slack not configured"}
+              </span>
+            </div>
+
+            {whEvents.length === 0 ? (
+              <p className="muted">
+                No CI webhook deliveries yet. Point a GitHub repository webhook (<code>workflow_run</code>) to{" "}
+                <code>/api/webhooks/github</code>, or click <strong>Simulate Failed CI Webhook</strong> above.
+              </p>
+            ) : (
+              <div className="ops-table-wrap">
+                <table className="ops-table">
+                  <thead>
+                    <tr>
+                      <th>Repo &amp; Workflow</th>
+                      <th>Branch</th>
+                      <th>Status</th>
+                      <th>Slack</th>
+                      <th>Time (UTC)</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {whEvents.map((ev) => (
+                      <tr key={ev.id}>
+                        <td>
+                          <strong>{ev.repo}</strong>
+                          <div className="muted">
+                            {ev.workflow_name} {ev.simulated ? "(simulated)" : ""}
+                          </div>
+                        </td>
+                        <td className="num">{ev.branch}</td>
+                        <td>
+                          <span className={`ops-badge ${statusTone(ev.status)}`}>{ev.status}</span>
+                        </td>
+                        <td className="num">{formatSlackStatus(ev)}</td>
+                        <td className="num">{ev.created_at}</td>
+                        <td>
+                          {ev.triage_id ? (
+                            <button
+                              type="button"
+                              className="ops-btn"
+                              disabled={Boolean(busy)}
+                              onClick={() => loadTriageById(ev.triage_id)}
+                            >
+                              {busy === `load:${ev.triage_id}` ? "Loading…" : "Review & Approve"}
+                            </button>
+                          ) : (
+                            <span className="muted">{ev.reason || "—"}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
 
           <div className="ops-grid">

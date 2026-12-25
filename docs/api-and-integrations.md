@@ -41,7 +41,11 @@ The session cookie is `guardops_session`: signed, HttpOnly, SameSite=Lax, 8-hour
 | `GET /api/samples` | Session | none | List of sample `id` and `title` | 401 |
 | `GET /api/activity` | Session | none | Up to 8 recent triage telemetry rows: `id`, `created_at`, `kind`, `latency_ms`, `triage_duration_sec`, `error_count`, `detail` | 401 |
 | `POST /api/triage` | Session and CSRF | `sample_id`, or `logs` with optional `branch`, `workflow`, `commit_sha`, `commit_message`, `requirements_txt`, `dockerfile`, `manifest` | Triage payload | 401, 400 CSRF mismatch, 400 empty log or log over 2,000,000 characters |
+| `GET /api/triage/{triage_id}` | Session | none | Stored triage payload | 401, 404 |
 | `POST /api/triage/{triage_id}/approve` | Session and CSRF | `csrf` | 200 `ok: true` with `pull_request` | 401, 400 CSRF mismatch, 403 policy denied or triage missing |
+| `POST /api/webhooks/github` | HMAC-SHA256 (`X-Hub-Signature-256`) | GitHub `ping` or `workflow_run` JSON | 200 (`ping`, `ignored`, `duplicate`) or 202 (`accepted`) | 400 invalid JSON, 401 invalid/missing signature, 503 `webhook_secret_not_configured` in `GUARDOPS_ENV=shared` |
+| `GET /api/webhooks/github/events` | Session | none | `config` status and up to 20 recent webhook deliveries | 401 |
+| `POST /api/webhooks/github/simulate` | Session and CSRF | `csrf`, optional `scenario`, `repo`, `workflow_name`, `branch` | 200 `ok: true` with `event`, `triage_id`, `triage` | 401, 400 CSRF mismatch |
 
 Workspace files are built from the optional fields: `requirements_txt` becomes `requirements.txt`, `dockerfile` becomes `Dockerfile`, and `manifest` becomes `k8s/deployment.yaml`. The default branch is `fix/local`. The owner and repo on a triage come from `GITHUB_DEFAULT_OWNER` and `GITHUB_DEFAULT_REPO`.
 
@@ -124,3 +128,34 @@ The dashboard approve route does not call the Slack notifier. Slack posting is a
 | Where used | Local demo, Docker Compose, and the Render cloud image (`FIXTURE_MODE=true` in `Dockerfile.cloud`) | Manual run against a sandbox repository |
 
 `tests/test_live_draft_pr.py` drives the live path with a fake HTTP transport and does not call GitHub. `tests/test_mcp_retries.py` covers the retry behavior.
+
+
+## GitHub `workflow_run` Webhook Auto-Trigger
+
+GuardOps can automatically triage failed GitHub Actions workflows in the background without waiting for an engineer to paste a log.
+
+### Endpoint & HMAC security
+
+- **Endpoint:** `POST /api/webhooks/github` (authenticated via `X-Hub-Signature-256`, never session cookies).
+- **Signature check:** Computes `sha256=<hex>` over the raw request body using `GITHUB_WEBHOOK_SECRET` and compares with `hmac.compare_digest`. Missing or invalid signatures return HTTP 401.
+- **Fail-closed shared deploys:** When `GUARDOPS_ENV=shared` and `GITHUB_WEBHOOK_SECRET` is unset, the endpoint returns HTTP 503 (`webhook_secret_not_configured`) so unauthenticated callers cannot trigger background runs.
+
+### Payload flow
+
+1. `X-GitHub-Event: ping` returns HTTP 200 `{"ok": true, "event": "ping", "zen": "..."}`.
+2. `X-GitHub-Event: workflow_run` with `action != "completed"` or `workflow_run.conclusion != "failure"` is recorded as `ignored` (HTTP 200).
+3. Duplicate deliveries matching an existing `X-GitHub-Delivery` or `(repo, run_id)` return HTTP 200 `{"ok": true, "status": "duplicate"}`.
+4. Qualifying failures return HTTP 202 immediately and run in FastAPI `BackgroundTasks`:
+   - Fetch failed workflow logs (`GET /repos/{owner}/{repo}/actions/runs/{run_id}/logs` zip extraction when `FIXTURE_MODE=false` and `GITHUB_TOKEN` is set; clean fixture fallback otherwise).
+   - Run the full GuardOps pipeline: secret scrubber -> prompt-injection shield -> Incident Memory RAG -> triage -> isolated sandbox patch verification -> OPA check (`human_approved=False`).
+   - **Strict safety boundary:** A webhook NEVER opens a GitHub PR or pushes code automatically. It saves the triaged incident for 1-click **Review & Approve** in the dashboard.
+   - Send a scrubbed Slack triage alert via `SlackNotifier` when `SLACK_WEBHOOK_URL` is configured (with clickable `{GUARDOPS_PUBLIC_URL}/app?triage={triage_id}` link and zero secrets), or gracefully record `webhook_not_configured`.
+
+### GitHub repository setup
+
+In your GitHub repository -> **Settings -> Webhooks -> Add webhook**:
+
+- **Payload URL:** `https://<your-guardops-host>/api/webhooks/github`
+- **Content type:** `application/json`
+- **Secret:** Same value as `GITHUB_WEBHOOK_SECRET`
+- **Events:** Select individual events -> **Workflow runs** (`workflow_run`)

@@ -72,3 +72,18 @@ export function signup(username, password, confirm) {
     body: JSON.stringify({ username, password, confirm }),
   });
 }
+
+export function getTriage(triageId) {
+  return request(`/api/triage/${encodeURIComponent(triageId)}`);
+}
+
+export function getWebhookEvents() {
+  return request("/api/webhooks/github/events");
+}
+
+export function simulateWebhook(csrf, options = {}) {
+  return request("/api/webhooks/github/simulate", {
+    method: "POST",
+    body: JSON.stringify({ csrf, ...options }),
+  });
+}
