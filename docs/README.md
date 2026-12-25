@@ -11,6 +11,49 @@ This folder holds the technical documentation for GuardOps. Every path, route, e
 | [api-and-integrations.md](api-and-integrations.md) | FastAPI routes and auth flow, GitHub MCP server tools and live-mode setup, Slack MCP notifier, retry and backoff, fixture mode vs live mode |
 | [deployment-and-cicd.md](deployment-and-cicd.md) | Local development, Docker Compose, Render cloud image, Hugging Face Space, environment variable table, CI/CD and Render deploy hook pipeline |
 
+## Live Proof of Concept (POC)
+
+The end-to-end POC is recorded in [`poc/`](poc/README.md). The live run of `scripts/run_poc.py --live-github` passed 9/9 steps.
+
+- Sandbox repository: https://github.com/yaksha04/guardops-sandbox-demo
+- Live Draft PR opened by GuardOps after human approval and an OPA allow: https://github.com/yaksha04/guardops-sandbox-demo/pull/1 (draft, branch `guardops/9a340386`)
+
+What the POC proves:
+
+| Capability | Observed result |
+| --- | --- |
+| GitHub live Draft PR | Real draft PR [#1](https://github.com/yaksha04/guardops-sandbox-demo/pull/1) on the sandbox repository, opened only after approval; an unapproved write was refused |
+| Slack webhook retry | Local webhook receiver returned HTTP 500 on attempt 1 and HTTP 200 on attempt 2, with the same `{"text": ...}` payload; no real Slack workspace was connected |
+| Secret scrubbing | Synthetic GitHub token, Slack token, email, and password were redacted (4 redactions) |
+| Prompt-injection block | Embedded injection matched `ignore_previous`, `spoof_gate`, and `bypass_control`; no patch, and OPA denied the draft PR |
+| Incident RAG and triage | Incident memory returned 3 hits; structured root cause cited original log line `L8` |
+| Isolated sandbox verification | Candidate fix passed (exit 0); a patch touching protected `.env` and a command with shell metacharacters were rejected |
+| Fail-closed OPA | Allow for a safe approved draft PR; deny for unapproved write, protected branch, missing sandbox, and missing fields; deny with `opa_unreachable` when OPA was down |
+| Signed human approvals | Tampered, wrong-action, wrong-secret, missing, and garbage tokens were rejected |
+| Telemetry | SQLite recorded triage latency and error counts, plus OPA audit rows |
+| Postgres persistent auth | `UserStore` selects PostgreSQL for `postgres://` and `postgresql://` URLs; Render accounts use `guardops-users-db` |
+
+Quick run:
+
+```bash
+python scripts/run_poc.py
+GITHUB_TOKEN=$(gh auth token) python scripts/run_poc.py --live-github
+```
+
+POC documentation:
+
+- [docs/poc/README.md](poc/README.md): POC index, flow diagram, quick-run commands, live vs local summary
+- [docs/poc/github-and-slack-poc.md](poc/github-and-slack-poc.md): live GitHub Draft PR and Slack webhook retry proof
+- [docs/poc/end-to-end-walkthrough.md](poc/end-to-end-walkthrough.md): the other capabilities with observed outputs
+
+## Proof of concept
+
+| Page | What it covers |
+| --- | --- |
+| [poc/README.md](poc/README.md) | Dedicated POC index, end-to-end POC flow diagram, quick-run commands, and what is proven live vs locally reproducible |
+| [poc/github-and-slack-poc.md](poc/github-and-slack-poc.md) | Live Draft PR on `yaksha04/guardops-sandbox-demo`, the approved write flow, Slack webhook retry proof, and live-mode setup |
+| [poc/end-to-end-walkthrough.md](poc/end-to-end-walkthrough.md) | Scrubbing, injection blocking, RAG, triage citations, sandbox, OPA, signed approvals, telemetry, and persistent accounts, with observed outputs |
+
 ## Handover pack
 
 The FDE submission pack lives in [`submission_pack/`](../submission_pack/).
