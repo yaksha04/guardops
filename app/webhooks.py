@@ -35,7 +35,9 @@ from app.memory.incident_rag import IncidentMemory
 from app.opa_client import OpaClient
 from app.pipeline import run_triage
 from app.scrubber import redact_secrets, strip_controls
+from app.guardrails import evaluate_guardrails, normalize_failure_signature
 from app.telemetry import TelemetryStore
+from app.workspaces import ensure_active_workspace
 from mcp_servers.slack_notifier.tools import SlackNotifier, build_triage_blocks
 
 _MAX_EXTRACTED_LOG_CHARS = 200_000
@@ -51,6 +53,218 @@ def verify_github_signature(raw_body: bytes, signature_header: str | None, secre
         return False
     expected = "sha256=" + hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, provided)
+
+
+def verify_gitlab_token(token_header: str | None, secret: str) -> bool:
+    """Validate GitLab X-Gitlab-Token in constant time."""
+    if not secret or not token_header:
+        return False
+    return hmac.compare_digest(secret.strip(), token_header.strip())
+
+
+def verify_sentry_signature(raw_body: bytes, signature_header: str | None, secret: str) -> bool:
+    """Validate Sentry-Hook-Signature (HMAC-SHA256 hex digest) in constant time."""
+    if not secret or not signature_header:
+        return False
+    provided = signature_header.strip()
+    if provided.startswith("sha256="):
+        provided = provided.split("=", 1)[1].strip()
+    if not provided:
+        return False
+    expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, provided)
+
+
+def verify_alertmanager_auth(
+    raw_body: bytes,
+    auth_header: str | None,
+    sig_header: str | None,
+    secret: str,
+) -> bool:
+    """Validate Prometheus Alertmanager Bearer token or X-Alertmanager-Signature HMAC-SHA256."""
+    if not secret:
+        return False
+    if auth_header:
+        parts = auth_header.strip().split(None, 1)
+        if len(parts) == 2 and parts[0].lower() == "bearer":
+            return hmac.compare_digest(secret.strip(), parts[1].strip())
+    if sig_header:
+        provided = sig_header.strip()
+        if provided.startswith("sha256="):
+            provided = provided.split("=", 1)[1].strip()
+        if provided:
+            expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+            return hmac.compare_digest(expected, provided)
+    return False
+
+
+_MULTI_SOURCE_SAMPLES: dict[str, dict[str, Any]] = {
+    "gitlab": {
+        "repo": "example-org/guardops-gitlab-demo",
+        "branch": "fix/gitlab-ci-deps",
+        "workflow_name": "GitLab Pipeline #4812",
+        "run_id": "gl-4812",
+        "logs": (
+            "$ pytest -q\n"
+            "tests/test_client.py:4: in <module>\n"
+            "    import requests\n"
+            "E   ModuleNotFoundError: No module named 'requests'\n"
+            "ERROR: Job failed: exit code 1\n"
+        ),
+        "workspace": {
+            "requirements.txt": "fastapi==0.115.0\npytest==8.3.0\n",
+            "tests/test_client.py": "import requests\n\ndef test_ok():\n    assert requests is not None\n",
+        },
+    },
+    "sentry": {
+        "repo": "example-org/guardops-sentry-demo",
+        "branch": "fix/sentry-runtime-err",
+        "workflow_name": "Sentry Issue #SENTRY-901",
+        "run_id": "sentry-901",
+        "logs": (
+            "Sentry Alert [production]: ModuleNotFoundError: No module named 'requests'\n"
+            "  File \"app/client.py\", line 3, in <module>\n"
+            "    import requests\n"
+            "ModuleNotFoundError: No module named 'requests'\n"
+        ),
+        "workspace": {
+            "requirements.txt": "fastapi==0.115.0\n",
+            "app/client.py": "import requests\n\ndef fetch():\n    return requests\n",
+        },
+    },
+    "alertmanager": {
+        "repo": "example-org/guardops-prom-demo",
+        "branch": "fix/alertmanager-ci",
+        "workflow_name": "Alertmanager: HighErrorRate",
+        "run_id": "am-high-error-rate",
+        "logs": (
+            "Prometheus Alertmanager [FIRING] alertname=HighErrorRate severity=critical\n"
+            "summary=API pods crashing on startup with ModuleNotFoundError: No module named 'requests'\n"
+            "ModuleNotFoundError: No module named 'requests'\n"
+        ),
+        "workspace": {
+            "requirements.txt": "fastapi==0.115.0\n",
+            "app/service.py": "import requests\n",
+        },
+    },
+}
+
+
+def _run_multi_source_pipeline(
+    *,
+    source: str,
+    repo_full: str,
+    branch: str,
+    workflow_name: str,
+    run_id: str,
+    logs: str,
+    workspace: dict[str, str],
+    settings: Settings,
+    store: TelemetryStore,
+    opa: OpaClient,
+    memory: IncidentMemory,
+    workspace_id: str | None = None,
+    workspace_policy: dict | None = None,
+    simulated: bool = False,
+) -> tuple[int, dict[str, Any]]:
+    """Run GitLab/Sentry/Alertmanager alert through zero-trust triage + guardrails + OPA."""
+    eff_ws_id = workspace_id or "default"
+    sig_info = normalize_failure_signature(logs, repo=repo_full)
+    gr = evaluate_guardrails(store, eff_ws_id, signature=sig_info["signature"])
+    if not gr["allowed"]:
+        store.write_audit(
+            action=f"webhook_{source}_blocked_guardrail",
+            allow=False,
+            reasons=gr["reasons"],
+            redacted_input={"source": source, "repo": repo_full, "workspace_id": eff_ws_id},
+            workspace_id=eff_ws_id,
+        )
+        return (
+            gr["http_status"],
+            {
+                "ok": False,
+                "source": source,
+                "status": "blocked_guardrail",
+                "reasons": gr["reasons"],
+                "guardrails": gr["opa_guardrails"],
+            },
+        )
+
+    if "/" in repo_full:
+        owner, repo_name = repo_full.split("/", 1)
+    else:
+        owner, repo_name = settings.github_owner, repo_full or settings.github_repo
+        repo_full = f"{owner}/{repo_name}"
+
+    event_id = store.record_webhook_event(
+        delivery_id=f"{source}-{run_id}-{uuid.uuid4().hex[:6]}",
+        event_type=f"{source}_alert",
+        action="firing",
+        repo=repo_full,
+        workflow_name=workflow_name,
+        branch=branch,
+        commit_sha="",
+        run_id=run_id,
+        run_url="",
+        conclusion="failure",
+        status="received",
+        reason=f"{source}_webhook",
+        simulated=simulated,
+    )
+
+    triage = run_triage(
+        logs=logs,
+        branch=branch or f"fix/{source}-alert",
+        workspace=workspace,
+        commits=[{"sha": SHA, "message": f"{source} alert: {workflow_name}"}],
+        issues=[],
+        workflow=workflow_name,
+        owner=owner,
+        repo=repo_name,
+        human_approved=False,
+        settings=settings,
+        store=store,
+        opa=opa,
+        memory=memory,
+        workspace_id=eff_ws_id,
+        workspace_policy=workspace_policy,
+        source=source,
+    )
+
+    is_blocked = bool(triage.get("injection_rules"))
+    flaky_suppressed = bool((triage.get("flaky") or {}).get("flaky_suppressed"))
+    ev_status = "blocked" if is_blocked else ("flaky_suppressed" if flaky_suppressed else "triaged")
+    store.update_webhook_event(
+        event_id,
+        status=ev_status,
+        reason="prompt_injection_blocked" if is_blocked else ("flaky_suppressed" if flaky_suppressed else "triaged_ok"),
+        triage_id=str(triage.get("id") or ""),
+        slack_notified=False,
+        slack_status="simulated" if simulated else "webhook_not_configured",
+    )
+    slack_preview = build_slack_alert(
+        repo=repo_full,
+        workflow_name=workflow_name,
+        branch=branch,
+        run_id=run_id,
+        triage=triage,
+        settings=settings,
+    )
+    return (
+        200,
+        {
+            "ok": True,
+            "source": source,
+            "status": ev_status,
+            "repo": repo_full,
+            "branch": branch,
+            "workflow_name": workflow_name,
+            "triage_id": triage["id"],
+            "triage": triage,
+            "slack_preview": slack_preview,
+            "auto_pr_opened": False,
+        },
+    )
 
 
 def extract_logs_from_zip(raw_bytes: bytes) -> str:
@@ -382,6 +596,9 @@ def register_webhooks(app: FastAPI) -> None:
         run_url = str(wf.get("html_url") or "")
         conclusion = str(wf.get("conclusion") or "")
 
+        if action == "completed" and branch in ("main", "master") and conclusion in ("success", "failure"):
+            store.reconcile_repo_outcomes(full_name, conclusion=conclusion)
+
         if action != "completed" or conclusion != "failure":
             reason = f"action_{action or 'missing'}" if action != "completed" else f"conclusion_{conclusion or 'none'}"
             store.record_webhook_event(
@@ -557,3 +774,171 @@ def register_webhooks(app: FastAPI) -> None:
             "triage_id": triage["id"] if triage else None,
             "triage": triage,
         }
+
+    @app.post("/api/webhooks/gitlab")
+    async def gitlab_webhook(request: Request):
+        settings: Settings = request.app.state.settings
+        secret = settings.gitlab_webhook_token.strip()
+        if not secret:
+            return JSONResponse(
+                {"ok": False, "error": "webhook_secret_not_configured", "detail": "GITLAB_WEBHOOK_TOKEN must be set."},
+                status_code=503,
+            )
+        if not verify_gitlab_token(request.headers.get("X-Gitlab-Token"), secret):
+            return JSONResponse({"ok": False, "error": "invalid_signature"}, status_code=401)
+        try:
+            payload = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "error": "invalid_json"}, status_code=400)
+        if not isinstance(payload, dict):
+            return JSONResponse({"ok": False, "error": "invalid_payload"}, status_code=400)
+        attrs = payload.get("object_attributes") if isinstance(payload.get("object_attributes"), dict) else {}
+        status_val = str(attrs.get("status") or "").lower()
+        if status_val and status_val != "failed":
+            return JSONResponse({"ok": True, "status": "ignored", "reason": f"pipeline_{status_val}"}, status_code=200)
+        project = payload.get("project") if isinstance(payload.get("project"), dict) else {}
+        repo_full = str(project.get("path_with_namespace") or f"{settings.github_owner}/{settings.github_repo}")
+        branch = str(attrs.get("ref") or "fix/gitlab-ci")
+        run_id = str(attrs.get("id") or uuid.uuid4().hex[:8])
+        logs = str(payload.get("logs") or attrs.get("detailed_status") or _MULTI_SOURCE_SAMPLES["gitlab"]["logs"])
+        code, resp = _run_multi_source_pipeline(
+            source="gitlab",
+            repo_full=repo_full,
+            branch=branch,
+            workflow_name=f"GitLab Pipeline #{run_id}",
+            run_id=run_id,
+            logs=logs,
+            workspace=dict(_MULTI_SOURCE_SAMPLES["gitlab"]["workspace"]),
+            settings=settings,
+            store=request.app.state.store,
+            opa=request.app.state.opa,
+            memory=request.app.state.memory,
+        )
+        return JSONResponse(resp, status_code=code)
+
+    @app.post("/api/webhooks/sentry")
+    async def sentry_webhook(request: Request):
+        settings: Settings = request.app.state.settings
+        secret = settings.sentry_webhook_secret.strip()
+        raw_body = await request.body()
+        if not secret:
+            return JSONResponse(
+                {"ok": False, "error": "webhook_secret_not_configured", "detail": "SENTRY_WEBHOOK_SECRET must be set."},
+                status_code=503,
+            )
+        if not verify_sentry_signature(raw_body, request.headers.get("Sentry-Hook-Signature"), secret):
+            return JSONResponse({"ok": False, "error": "invalid_signature"}, status_code=401)
+        try:
+            payload = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+        except Exception:
+            return JSONResponse({"ok": False, "error": "invalid_json"}, status_code=400)
+        if not isinstance(payload, dict):
+            return JSONResponse({"ok": False, "error": "invalid_payload"}, status_code=400)
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+        issue = data.get("issue") if isinstance(data.get("issue"), dict) else data.get("event") if isinstance(data.get("event"), dict) else {}
+        title = str(issue.get("title") or payload.get("message") or "ModuleNotFoundError: No module named 'requests'")
+        project_slug = str(issue.get("project", {}).get("slug") if isinstance(issue.get("project"), dict) else payload.get("project") or settings.github_repo)
+        repo_full = str(payload.get("repo") or f"{settings.github_owner}/{project_slug}")
+        run_id = str(issue.get("id") or uuid.uuid4().hex[:8])
+        logs = str(payload.get("logs") or f"Sentry Alert: {title}\nModuleNotFoundError: No module named 'requests'\n")
+        code, resp = _run_multi_source_pipeline(
+            source="sentry",
+            repo_full=repo_full,
+            branch="fix/sentry-alert",
+            workflow_name=f"Sentry: {title[:60]}",
+            run_id=run_id,
+            logs=logs,
+            workspace=dict(_MULTI_SOURCE_SAMPLES["sentry"]["workspace"]),
+            settings=settings,
+            store=request.app.state.store,
+            opa=request.app.state.opa,
+            memory=request.app.state.memory,
+        )
+        return JSONResponse(resp, status_code=code)
+
+    @app.post("/api/webhooks/alertmanager")
+    async def alertmanager_webhook(request: Request):
+        settings: Settings = request.app.state.settings
+        secret = settings.alertmanager_webhook_secret.strip()
+        raw_body = await request.body()
+        if not secret:
+            return JSONResponse(
+                {"ok": False, "error": "webhook_secret_not_configured", "detail": "ALERTMANAGER_WEBHOOK_SECRET must be set."},
+                status_code=503,
+            )
+        if not verify_alertmanager_auth(
+            raw_body,
+            request.headers.get("Authorization"),
+            request.headers.get("X-Alertmanager-Signature"),
+            secret,
+        ):
+            return JSONResponse({"ok": False, "error": "invalid_signature"}, status_code=401)
+        try:
+            payload = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+        except Exception:
+            return JSONResponse({"ok": False, "error": "invalid_json"}, status_code=400)
+        if not isinstance(payload, dict):
+            return JSONResponse({"ok": False, "error": "invalid_payload"}, status_code=400)
+        alerts = payload.get("alerts") if isinstance(payload.get("alerts"), list) else []
+        firing = [a for a in alerts if isinstance(a, dict) and str(a.get("status") or "firing").lower() == "firing"]
+        if alerts and not firing:
+            return JSONResponse({"ok": True, "status": "ignored", "reason": "no_firing_alerts"}, status_code=200)
+        first = firing[0] if firing else {}
+        labels = first.get("labels") if isinstance(first.get("labels"), dict) else {}
+        annotations = first.get("annotations") if isinstance(first.get("annotations"), dict) else {}
+        alertname = str(labels.get("alertname") or "PrometheusAlert")
+        summary = str(annotations.get("summary") or annotations.get("description") or "ModuleNotFoundError: No module named 'requests'")
+        repo_full = str(labels.get("repo") or f"{settings.github_owner}/{settings.github_repo}")
+        run_id = str(first.get("fingerprint") or uuid.uuid4().hex[:8])
+        logs = f"Prometheus Alertmanager [FIRING] alertname={alertname}\n{summary}\n"
+        code, resp = _run_multi_source_pipeline(
+            source="alertmanager",
+            repo_full=repo_full,
+            branch="fix/alertmanager-alert",
+            workflow_name=f"Alertmanager: {alertname}",
+            run_id=run_id,
+            logs=logs,
+            workspace=dict(_MULTI_SOURCE_SAMPLES["alertmanager"]["workspace"]),
+            settings=settings,
+            store=request.app.state.store,
+            opa=request.app.state.opa,
+            memory=request.app.state.memory,
+        )
+        return JSONResponse(resp, status_code=code)
+
+    @app.post("/api/webhooks/multi/simulate")
+    async def simulate_multi_webhook(request: Request):
+        current = _session(request)
+        if current is None:
+            return JSONResponse({"error": "Sign in required."}, status_code=401)
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            body = {}
+        if not csrf_ok(current, str(body.get("csrf", ""))):
+            return JSONResponse({"error": "CSRF token did not match."}, status_code=400)
+        source = str(body.get("source") or "gitlab").strip().lower()
+        if source not in _MULTI_SOURCE_SAMPLES:
+            return JSONResponse({"error": "source must be gitlab, sentry, or alertmanager."}, status_code=400)
+        sample = _MULTI_SOURCE_SAMPLES[source]
+        store: TelemetryStore = request.app.state.store
+        ws, _role = ensure_active_workspace(store, str(current["u"]))
+        code, resp = _run_multi_source_pipeline(
+            source=source,
+            repo_full=str(body.get("repo") or sample["repo"]),
+            branch=str(body.get("branch") or sample["branch"]),
+            workflow_name=str(sample["workflow_name"]),
+            run_id=f"{sample['run_id']}-{uuid.uuid4().hex[:4]}",
+            logs=str(body.get("logs") or sample["logs"]),
+            workspace=dict(sample["workspace"]),
+            settings=request.app.state.settings,
+            store=store,
+            opa=request.app.state.opa,
+            memory=request.app.state.memory,
+            workspace_id=ws["id"],
+            workspace_policy=ws["policy"],
+            simulated=True,
+        )
+        return JSONResponse(resp, status_code=code)

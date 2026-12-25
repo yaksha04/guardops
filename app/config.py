@@ -85,6 +85,9 @@ class Settings:
     slack_client_id: str = ""
     slack_client_secret: str = ""
     slack_signing_secret: str = ""
+    gitlab_webhook_token: str = ""
+    sentry_webhook_secret: str = ""
+    alertmanager_webhook_secret: str = ""
 
     @property
     def llm_configured(self) -> bool:
@@ -133,4 +136,7 @@ def load_settings() -> Settings:
         slack_client_id=os.environ.get("SLACK_CLIENT_ID", "").strip(),
         slack_client_secret=os.environ.get("SLACK_CLIENT_SECRET", "").strip(),
         slack_signing_secret=os.environ.get("SLACK_SIGNING_SECRET", "").strip(),
+        gitlab_webhook_token=os.environ.get("GITLAB_WEBHOOK_TOKEN", "").strip(),
+        sentry_webhook_secret=os.environ.get("SENTRY_WEBHOOK_SECRET", "").strip(),
+        alertmanager_webhook_secret=os.environ.get("ALERTMANAGER_WEBHOOK_SECRET", "").strip(),
     )
