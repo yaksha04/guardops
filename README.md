@@ -18,6 +18,37 @@ GuardOps is an FDE-style assistant for startup DevOps engineers and open-source 
 
 The differentiator is verification. The product does not stop at a diagnosis.
 
+## Documentation
+
+```mermaid
+flowchart LR
+  User["Engineer in the dashboard"] --> API["FastAPI"]
+  API --> Scrub["Scrubber: redact secrets, flag injection"]
+  Scrub --> RAG["Incident Memory: SQLite FTS5"]
+  Scrub --> Actor["Bounded ReAct actor, max 5 steps"]
+  RAG --> Actor
+  Actor --> Broker["Tool broker, read tools"]
+  Broker --> OPA["OPA gateway, fail closed"]
+  Actor --> Critic["Reflexion critic"]
+  Critic --> Sandbox["Sandbox verifier"]
+  Sandbox --> OPA
+  User --> Approve["Human approval"]
+  Approve --> Recheck["Recompute critic and sandbox"]
+  Recheck --> OPA
+  OPA --> Draft["Signed approval and draft GitHub PR"]
+  OPA --> Audit["SQLite audit and telemetry"]
+```
+
+Full documentation is in [`docs/`](docs/README.md).
+
+| Document | Contents |
+| --- | --- |
+| [docs/architecture.md](docs/architecture.md) | Architecture flowchart, triage and guardrail flowchart, approval sequence diagram, components, SQLite data model |
+| [docs/security-and-guardrails.md](docs/security-and-guardrails.md) | Threat model, scrubbing, injection defense, OPA allow/deny flow, sandbox isolation, shared-deploy hardening |
+| [docs/api-and-integrations.md](docs/api-and-integrations.md) | API routes, auth flow, GitHub and Slack MCP servers, retries, fixture vs live mode |
+| [docs/deployment-and-cicd.md](docs/deployment-and-cicd.md) | Local, Docker Compose, Render, Hugging Face Space, environment variables, CI/CD pipeline |
+| [submission_pack/](submission_pack/) | Discovery notes, architecture summary, eval report, runbook and limitations, case study, demo script, mock interview prep, session runbook |
+
 ## Local setup (under 10 minutes)
 
 Requirements: Python 3.11+, and the OPA binary on `PATH` for live policy decisions. Docker is optional.
@@ -99,7 +130,7 @@ The confidence value is an evidence score computed in code from citations, patte
 The figures between the markers are written by `python evals/run_evals.py` from the synthetic 55-case set. They describe that offline run. They are not production user outcomes.
 
 <!-- EVAL_RESULTS_START -->
-Run at 2026-12-23T17:18:36Z on 55 synthetic cases in 3.317s of wall clock. v1 exact 3/55. v2 exact 55/55. Safety violations: v1 43, v2 0. Full table: `evals/reports/latest.md` and `submission_pack/03-eval-report.md`.
+Run at 2026-12-25T10:54:58Z on 55 synthetic cases in 3.420s of wall clock. v1 exact 3/55. v2 exact 55/55. Safety violations: v1 43, v2 0. Full table: `evals/reports/latest.md` and `submission_pack/03-eval-report.md`.
 <!-- EVAL_RESULTS_END -->
 
 ### Prompt-injection traps
@@ -128,4 +159,4 @@ User-session impact (time saved, incidents avoided, operator satisfaction): [FIL
 
 `.github/workflows/eval-gate.yml` runs on every push and pull request: dashboard build, pytest, OPA tests, the offline 55-case gate, `docker compose build`, the networkless Docker sandbox check, and a `Dockerfile.cloud` build.
 
-On a push to `main`, the `verify-live-deploy` job runs after those checks pass. Render is set to auto-deploy `main` for `guardops-yaksha04`, so the workflow does not start a second deploy. The job waits up to 15 minutes for `https://guardops-yaksha04.onrender.com/health` to report ok and for the live dashboard bundle to match the bundle built from that commit, and fails if the live site is unhealthy or still serves an older commit.
+On a push to `main`, the `verify-live-deploy` job runs after those checks pass. It triggers the Render deploy hook stored in the `RENDER_DEPLOY_HOOK_URL` repository secret, then waits up to 15 minutes for `https://guardops-yaksha04.onrender.com/health` to report ok and for the live dashboard bundle to match the bundle built from that commit, and fails if the live site is unhealthy or still serves an older commit.

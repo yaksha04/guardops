@@ -1,0 +1,126 @@
+# API and integrations
+
+GuardOps exposes two HTTP surfaces from one FastAPI app: the JSON API used by the React dashboard (`app/api.py`) and the server-rendered Jinja pages (`app/main.py`). Both call the same pipeline. Integrations with GitHub and Slack live in `mcp_servers/`.
+
+## Authentication flow
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant UI as React dashboard
+  participant API as FastAPI
+  participant Users as UserStore SQLite
+
+  User->>UI: Open / landing page, choose Sign in
+  alt Existing user
+    UI->>API: POST /api/login with username and password
+    API->>API: Compare with demo account
+    API->>Users: Otherwise verify PBKDF2 hash
+    API-->>UI: 200 with session cookie, or 401
+  else New user
+    UI->>API: POST /api/signup with username, password, confirm
+    API->>Users: Validate and store salted PBKDF2 hash
+    API-->>UI: 201 with session cookie, 400, or 409 if taken
+  end
+  UI->>API: GET /api/session
+  API-->>UI: authenticated, user, csrf
+  UI->>API: POST /api/triage with csrf
+  API-->>UI: Triage result, or 401 or 400
+```
+
+The session cookie is `guardops_session`: signed, HttpOnly, SameSite=Lax, 8-hour lifetime. State-changing API calls send the CSRF token from `GET /api/session` in the JSON body field `csrf`.
+
+## JSON API routes
+
+| Method and path | Auth | Body | Success | Errors |
+| --- | --- | --- | --- | --- |
+| `GET /api/session` | Cookie | none | `authenticated`, `user`, `csrf` | 401 `authenticated: false` |
+| `POST /api/login` | none | `username`, `password` | 200, sets session cookie | 401 unknown username or password |
+| `POST /api/signup` | none | `username`, `password`, optional `confirm` | 201, sets session cookie | 400 validation or mismatched passwords, 409 username taken |
+| `POST /api/logout` | Cookie | `csrf` | `authenticated: false`, cookie deleted | 400 CSRF mismatch |
+| `GET /api/samples` | Session | none | List of sample `id` and `title` | 401 |
+| `GET /api/activity` | Session | none | Up to 8 recent triage telemetry rows: `id`, `created_at`, `kind`, `latency_ms`, `triage_duration_sec`, `error_count`, `detail` | 401 |
+| `POST /api/triage` | Session and CSRF | `sample_id`, or `logs` with optional `branch`, `workflow`, `commit_sha`, `commit_message`, `requirements_txt`, `dockerfile`, `manifest` | Triage payload | 401, 400 CSRF mismatch, 400 empty log or log over 2,000,000 characters |
+| `POST /api/triage/{triage_id}/approve` | Session and CSRF | `csrf` | 200 `ok: true` with `pull_request` | 401, 400 CSRF mismatch, 403 policy denied or triage missing |
+
+Workspace files are built from the optional fields: `requirements_txt` becomes `requirements.txt`, `dockerfile` becomes `Dockerfile`, and `manifest` becomes `k8s/deployment.yaml`. The default branch is `fix/local`. The owner and repo on a triage come from `GITHUB_DEFAULT_OWNER` and `GITHUB_DEFAULT_REPO`.
+
+## Page and health routes
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /health` | `{"status": "ok", "opa": "reachable"}`, or `"opa": "unreachable"` when the OPA check fails closed |
+| `GET /` | React dashboard build; if no build exists, redirects to `/login` or `/triage` |
+| `GET /signin`, `GET /app` | Client-side routes of the React dashboard |
+| `GET /login`, `POST /login` | Jinja sign-in, demo account only; success redirects to `/triage` |
+| `POST /logout` | Jinja logout with CSRF form field |
+| `GET /triage`, `POST /triage` | Jinja triage form and result |
+| `POST /triage/{triage_id}/approve` | Jinja approve; 403 when the draft PR is denied |
+| `GET /static/...`, `GET /assets/...` | Jinja static files and dashboard build assets |
+
+## GitHub MCP server
+
+`mcp_servers/github_readonly/` holds the GitHub tools (`tools.py`) and an MCP adapter (`server.py`, server name `guardops-github`). The adapter runs over stdio by default, or streamable HTTP when `MCP_TRANSPORT=streamable-http`, on `MCP_HOST` (default `0.0.0.0`) and `PORT` (default `8081`). Docker Compose runs it as `mcp-github` on port 8081.
+
+| MCP tool | Kind | Arguments | Behavior |
+| --- | --- | --- | --- |
+| `get_failed_logs` | Read | `owner`, `repo`, `run_id` | Workflow run logs, or the fixture log |
+| `get_recent_commits` | Read | `owner`, `repo`, `limit` default 5 | Commit SHAs and first-line messages |
+| `read_workflow_yaml` | Read | `owner`, `repo`, `path` | Decoded file contents; unsafe paths refused |
+| `search_open_issues` | Read | `owner`, `repo`, `query` | Up to 5 open issues |
+| `create_issue_comment` | Write | `approval_token` only | Verifies a token for `create_issue_comment` and posts the comment from the token subject |
+| `create_draft_pr` | Write | `approval_token` only | Verifies a token for `create_draft_pr`; creates head branch `guardops/<id>` from the base, commits each file, opens a draft pull request |
+
+Inside the app, the actor does not call GitHub over the network. Its read tools are served by `ToolBroker` from the scrubbed triage inputs and Incident Memory. The approve route calls `GitHubTools.create_draft_pr` in process after OPA allows it.
+
+Live draft PR steps in live mode: read the base branch ref, create `refs/heads/<head>`, create or update each changed file on that branch, then `POST /repos/{owner}/{repo}/pulls` with `draft: true`.
+
+Authentication: live calls send `Authorization: Bearer <GITHUB_TOKEN>` with `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2022-11-28`. The token is read from the environment and is never put in an error message.
+
+### Live-mode setup
+
+Keep live mode on a throwaway repository you own. The full manual steps are in [`submission_pack/04-runbook-and-limitations.md`](../submission_pack/04-runbook-and-limitations.md#manual-live-draft-pr-against-a-sandbox-repository). Set in the environment, never in a committed file:
+
+```
+FIXTURE_MODE=false
+GITHUB_TOKEN=<token limited to the sandbox repository>
+GITHUB_DEFAULT_OWNER=<owner of the sandbox repository>
+GITHUB_DEFAULT_REPO=<sandbox repository name>
+```
+
+Both `FIXTURE_MODE=false` and a non-empty `GITHUB_TOKEN` are required. `GitHubTools` sets fixture mode whenever the token is empty.
+
+## Slack MCP notifier
+
+`mcp_servers/slack_notifier/` exposes one MCP tool, `post_triage_summary`, which takes only an `approval_token`. It verifies the token for action `post_triage_summary`, then posts `{"text": summary}` from the token subject to the incoming webhook in `SLACK_WEBHOOK_URL`. The write refuses to run unless `approved=True`.
+
+- If `SLACK_WEBHOOK_URL` is empty, the tool returns `{"delivered": false, "reason": "webhook_not_configured"}` and does not claim delivery.
+- On success it returns `{"delivered": true, "reason": "sent"}`.
+- Transport: stdio by default, or streamable HTTP on port 8082 (`PORT`). Docker Compose runs it as `mcp-slack`.
+
+The dashboard approve route does not call the Slack notifier. Slack posting is available through the MCP server.
+
+## Retry and backoff
+
+`mcp_servers/http_retry.py` is shared by the GitHub and Slack clients.
+
+| Status | Handling |
+| --- | --- |
+| 2xx | Success |
+| 429, 500, 502, 503, 504 | `TransientHTTPError`, retried |
+| Other non-2xx | `PermanentHTTPError`, not retried |
+| Network error | `PermanentHTTPError` with status 599 |
+
+`call_with_retries` uses tenacity: at most 3 attempts, exponential wait with multiplier 0.05, minimum 0.05 s and maximum 0.4 s, and reraises the last error. Response text attached to errors is stripped and redacted, and cut to 300 characters.
+
+## Fixture mode vs live mode
+
+| | Fixture mode, default | Live mode |
+| --- | --- | --- |
+| Settings | `FIXTURE_MODE=true`, or any mode with empty `GITHUB_TOKEN` | `FIXTURE_MODE=false` and `GITHUB_TOKEN` set |
+| Reads | Sample log, commits, workflow, and issues from `mcp_servers/github_readonly/fixtures.py`, `"source": "fixture"` | GitHub REST API, `"source": "github"` |
+| Draft PR | Returns a synthetic result with `"draft": true`, number 0, and URL `https://github.com/<owner>/<repo>/pull/synthetic` | Creates the branch, commits files, opens a real draft pull request |
+| Approval rules | Same: `approved=True` required, protected head names refused | Same |
+| Where used | Local demo, Docker Compose, and the Render cloud image (`FIXTURE_MODE=true` in `Dockerfile.cloud`) | Manual run against a sandbox repository |
+
+`tests/test_live_draft_pr.py` drives the live path with a fake HTTP transport and does not call GitHub. `tests/test_mcp_retries.py` covers the retry behavior.

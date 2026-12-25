@@ -25,16 +25,16 @@ sequenceDiagram
   participant User
   participant App
   participant OPA
-  participant Actor
+  participant TriageActor as Actor
   participant Sandbox
   User->>App: Paste log or pick a sample
   App->>App: Strip ANSI, redact, detect injection, window
-  App->>Actor: Scrubbed log, top 3 incidents, snapshot
+  App->>TriageActor: Scrubbed log, top 3 incidents, snapshot
   loop At most 5 steps
-    Actor->>OPA: Read tool request
-    OPA-->>Actor: allow or deny
+    TriageActor->>OPA: Read tool request
+    OPA-->>TriageActor: allow or deny
   end
-  Actor->>App: Root cause and optional diff
+  TriageActor->>App: Root cause and optional diff
   App->>App: Overwrite confidence, injection, protected branch
   App->>App: Critic checks citations and the diff
   App->>Sandbox: Apply diff and run one allowlisted check
