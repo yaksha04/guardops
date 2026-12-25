@@ -47,6 +47,7 @@ Full documentation is in [`docs/`](docs/README.md).
 | [docs/security-and-guardrails.md](docs/security-and-guardrails.md) | Threat model, scrubbing, injection defense, OPA allow/deny flow, sandbox isolation, shared-deploy hardening |
 | [docs/api-and-integrations.md](docs/api-and-integrations.md) | API routes, auth flow, GitHub and Slack MCP servers, retries, fixture vs live mode |
 | [docs/deployment-and-cicd.md](docs/deployment-and-cicd.md) | Local, Docker Compose, Render, Hugging Face Space, environment variables, CI/CD pipeline |
+| [docs/poc/](docs/poc/README.md) | Dedicated proof of concept: live GitHub Draft PR on the sandbox repository, Slack webhook retry proof, and the end-to-end walkthrough |
 | [submission_pack/](submission_pack/) | Discovery notes, architecture summary, eval report, runbook and limitations, case study, demo script, mock interview prep, session runbook |
 
 ## Local setup (under 10 minutes)

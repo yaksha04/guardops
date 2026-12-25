@@ -11,6 +11,14 @@ This folder holds the technical documentation for GuardOps. Every path, route, e
 | [api-and-integrations.md](api-and-integrations.md) | FastAPI routes and auth flow, GitHub MCP server tools and live-mode setup, Slack MCP notifier, retry and backoff, fixture mode vs live mode |
 | [deployment-and-cicd.md](deployment-and-cicd.md) | Local development, Docker Compose, Render cloud image, Hugging Face Space, environment variable table, CI/CD and Render deploy hook pipeline |
 
+## Proof of concept
+
+| Page | What it covers |
+| --- | --- |
+| [poc/README.md](poc/README.md) | Dedicated POC index, end-to-end POC flow diagram, quick-run commands, and what is proven live vs locally reproducible |
+| [poc/github-and-slack-poc.md](poc/github-and-slack-poc.md) | Live Draft PR on `yaksha04/guardops-sandbox-demo`, the approved write flow, Slack webhook retry proof, and live-mode setup |
+| [poc/end-to-end-walkthrough.md](poc/end-to-end-walkthrough.md) | Scrubbing, injection blocking, RAG, triage citations, sandbox, OPA, signed approvals, telemetry, and persistent accounts, with observed outputs |
+
 ## Handover pack
 
 The FDE submission pack lives in [`submission_pack/`](../submission_pack/).
