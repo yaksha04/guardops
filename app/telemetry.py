@@ -118,6 +118,21 @@ class TelemetryStore:
 
                 CREATE INDEX IF NOT EXISTS idx_webhook_delivery ON webhook_events(delivery_id);
                 CREATE INDEX IF NOT EXISTS idx_webhook_repo_run ON webhook_events(repo, run_id);
+
+                CREATE TABLE IF NOT EXISTS app_installations (
+                    id INTEGER PRIMARY KEY,
+                    created_at TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    external_id TEXT NOT NULL,
+                    account_name TEXT NOT NULL DEFAULT '',
+                    setup_action TEXT NOT NULL DEFAULT '',
+                    channel TEXT NOT NULL DEFAULT '',
+                    token_present INTEGER NOT NULL DEFAULT 0,
+                    meta_json TEXT NOT NULL DEFAULT '{}',
+                    UNIQUE(provider, external_id)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_installations_provider ON app_installations(provider);
                 """
             )
 
@@ -385,3 +400,101 @@ class TelemetryStore:
             "slack_status": row["slack_status"],
             "simulated": bool(row["simulated"]),
         }
+
+    def save_installation(
+        self,
+        *,
+        provider: str,
+        external_id: str,
+        account_name: str = "",
+        setup_action: str = "",
+        channel: str = "",
+        token_present: bool = False,
+        meta: dict | None = None,
+    ) -> dict:
+        """Persist a GitHub App or Slack workspace installation without exposing raw tokens."""
+        safe_meta = {
+            str(k): v
+            for k, v in (meta or {}).items()
+            if not any(word in str(k).lower() for word in ("token", "secret", "password", "private_key"))
+        }
+        now = _utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO app_installations (
+                    created_at, provider, external_id, account_name,
+                    setup_action, channel, token_present, meta_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(provider, external_id) DO UPDATE SET
+                    created_at = excluded.created_at,
+                    account_name = CASE WHEN excluded.account_name != '' THEN excluded.account_name ELSE app_installations.account_name END,
+                    setup_action = CASE WHEN excluded.setup_action != '' THEN excluded.setup_action ELSE app_installations.setup_action END,
+                    channel = CASE WHEN excluded.channel != '' THEN excluded.channel ELSE app_installations.channel END,
+                    token_present = excluded.token_present,
+                    meta_json = excluded.meta_json
+                """,
+                (
+                    now,
+                    provider,
+                    str(external_id),
+                    account_name,
+                    setup_action,
+                    channel,
+                    1 if token_present else 0,
+                    json.dumps(safe_meta, sort_keys=True),
+                ),
+            )
+            row = conn.execute(
+                "SELECT * FROM app_installations WHERE provider = ? AND external_id = ?",
+                (provider, str(external_id)),
+            ).fetchone()
+        return self._installation_row_to_dict(row)
+
+    def list_installations(self, provider: str | None = None, limit: int = 50) -> list[dict]:
+        with self._connect() as conn:
+            if provider:
+                rows = conn.execute(
+                    "SELECT * FROM app_installations WHERE provider = ? ORDER BY id DESC LIMIT ?",
+                    (provider, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM app_installations ORDER BY id DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+        return [self._installation_row_to_dict(row) for row in rows]
+
+    @staticmethod
+    def _installation_row_to_dict(row: sqlite3.Row) -> dict:
+        provider = row["provider"]
+        base = {
+            "id": row["id"],
+            "created_at": row["created_at"],
+            "provider": provider,
+        }
+        if provider == "github":
+            base.update(
+                {
+                    "installation_id": row["external_id"],
+                    "account_login": row["account_name"],
+                    "setup_action": row["setup_action"],
+                }
+            )
+        elif provider == "slack":
+            base.update(
+                {
+                    "team_id": row["external_id"],
+                    "team_name": row["account_name"],
+                    "channel": row["channel"],
+                    "bot_token_present": bool(row["token_present"]),
+                }
+            )
+        else:
+            base.update(
+                {
+                    "external_id": row["external_id"],
+                    "account_name": row["account_name"],
+                }
+            )
+        return base

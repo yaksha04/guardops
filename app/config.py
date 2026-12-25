@@ -78,6 +78,13 @@ class Settings:
     # Optional GitHub webhook HMAC-SHA256 secret and public dashboard base URL for Slack links.
     github_webhook_secret: str = ""
     guardops_public_url: str = ""
+    # Optional One-Click GitHub App and Slack App OAuth / Interactivity settings.
+    github_app_id: str = ""
+    github_app_slug: str = ""
+    github_app_private_key: str = ""
+    slack_client_id: str = ""
+    slack_client_secret: str = ""
+    slack_signing_secret: str = ""
 
     @property
     def llm_configured(self) -> bool:
@@ -120,4 +127,10 @@ def load_settings() -> Settings:
         bind_host=os.environ.get("GUARDOPS_BIND_HOST", "127.0.0.1").strip() or "127.0.0.1",
         github_webhook_secret=os.environ.get("GITHUB_WEBHOOK_SECRET", "").strip(),
         guardops_public_url=os.environ.get("GUARDOPS_PUBLIC_URL", "").strip().rstrip("/"),
+        github_app_id=os.environ.get("GITHUB_APP_ID", "").strip(),
+        github_app_slug=os.environ.get("GITHUB_APP_SLUG", "").strip(),
+        github_app_private_key=os.environ.get("GITHUB_APP_PRIVATE_KEY", "").strip(),
+        slack_client_id=os.environ.get("SLACK_CLIENT_ID", "").strip(),
+        slack_client_secret=os.environ.get("SLACK_CLIENT_SECRET", "").strip(),
+        slack_signing_secret=os.environ.get("SLACK_SIGNING_SECRET", "").strip(),
     )

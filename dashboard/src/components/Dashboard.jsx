@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 import {
   approveTriage,
   getActivity,
+  getGithubManifest,
   getHealth,
+  getIntegrationsStatus,
   getSamples,
   getTriage,
   getWebhookEvents,
   logout,
   runTriage,
+  simulateSlackAction,
   simulateWebhook,
 } from "../api.js";
 import ResultPanel from "./ResultPanel.jsx";
@@ -29,6 +32,11 @@ export default function Dashboard({ session, onLogout, onHome }) {
   const [activity, setActivity] = useState([]);
   const [health, setHealth] = useState(null);
   const [webhookData, setWebhookData] = useState({ config: null, events: [] });
+  const [integrations, setIntegrations] = useState(null);
+  const [ghManifest, setGhManifest] = useState(null);
+  const [showGhSetup, setShowGhSetup] = useState(false);
+  const [showSlackSetup, setShowSlackSetup] = useState(false);
+  const [installNotice, setInstallNotice] = useState("");
   const [form, setForm] = useState(EMPTY_FORM);
   const [triage, setTriage] = useState(null);
   const [error, setError] = useState("");
@@ -43,6 +51,12 @@ export default function Dashboard({ session, onLogout, onHome }) {
     if (linkedTriageId) {
       loadTriageById(linkedTriageId);
     }
+    const installed = params.get("installed");
+    if (installed === "github") {
+      setInstallNotice("GitHub App installation saved.");
+    } else if (installed === "slack") {
+      setInstallNotice("Slack workspace connected.");
+    }
   }, []);
 
   function refreshSide() {
@@ -51,6 +65,9 @@ export default function Dashboard({ session, onLogout, onHome }) {
     getWebhookEvents()
       .then(setWebhookData)
       .catch(() => setWebhookData({ config: null, events: [] }));
+    getIntegrationsStatus()
+      .then(setIntegrations)
+      .catch(() => setIntegrations(null));
   }
 
   function update(field, value) {
@@ -130,6 +147,47 @@ export default function Dashboard({ session, onLogout, onHome }) {
     }
   }
 
+  async function handleSlackAction(action) {
+    if (!triage) return;
+    setBusy(`slack-${action}`);
+    setError("");
+    try {
+      const result = await simulateSlackAction(csrf, triage.id, action);
+      if (result.triage) setTriage(result.triage);
+      refreshSide();
+    } catch (err) {
+      if (err.data?.triage) setTriage(err.data.triage);
+      setError(
+        err.data?.reasons?.length
+          ? `Slack action denied by OPA: ${err.data.reasons.join(", ")}`
+          : err.message
+      );
+      refreshSide();
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function toggleGithubSetup() {
+    if (integrations?.github?.configured) {
+      window.open(integrations.github.install_url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    const next = !showGhSetup;
+    setShowGhSetup(next);
+    if (next && !ghManifest) {
+      getGithubManifest().then(setGhManifest).catch(() => {});
+    }
+  }
+
+  function handleSlackInstallClick() {
+    if (integrations?.slack?.configured) {
+      window.open(integrations.slack.install_url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    setShowSlackSetup((prev) => !prev);
+  }
+
   async function signOut() {
     await logout(csrf).catch(() => {});
     setCsrf("");
@@ -171,6 +229,7 @@ export default function Dashboard({ session, onLogout, onHome }) {
         <nav className="ops-nav" aria-label="Dashboard sections">
           <p className="ops-nav-label">Dashboards</p>
           <button type="button" className="ops-nav-item active" onClick={() => jump("overview")}>Overview</button>
+          <button type="button" className="ops-nav-item" onClick={() => jump("integrations")}>Integrations</button>
           <button type="button" className="ops-nav-item" onClick={() => jump("webhooks")}>CI Auto-Trigger</button>
           <button type="button" className="ops-nav-item" onClick={() => jump("explore")}>Explore a log</button>
           <button type="button" className="ops-nav-item" onClick={() => jump("result")}>Triage result</button>
@@ -231,6 +290,121 @@ export default function Dashboard({ session, onLogout, onHome }) {
               tone={triage ? (triage.sandbox.passed ? "good" : "bad") : ""}
               note={triage ? triage.root_cause.category : "Run a sample or paste a log"}
             />
+          </section>
+
+
+          {installNotice ? (
+            <p className="ops-install-notice" role="status">{installNotice}</p>
+          ) : null}
+
+          <section id="integrations" className="ops-panel" aria-label="One-Click Integrations">
+            <div className="ops-panel-head">
+              <div>
+                <h2>One-Click Integrations (GitHub App &amp; Slack)</h2>
+                <span className="ops-panel-meta">
+                  Replace manual tokens and webhook pastes with OAuth app installs and interactive Slack Approve/Reject cards.
+                </span>
+              </div>
+            </div>
+
+            <div className="ops-integrations-grid">
+              <div className="ops-int-card">
+                <div className="ops-int-head">
+                  <div>
+                    <h3>GitHub App</h3>
+                    <p className="muted">Scoped installation tokens + automatic <code>workflow_run</code> CI failure triggers.</p>
+                  </div>
+                  <span
+                    className={`ops-chip ${
+                      (integrations?.github?.installations?.length || 0) > 0 || integrations?.github?.configured
+                        ? "good"
+                        : ""
+                    }`}
+                  >
+                    {(integrations?.github?.installations?.length || 0) > 0
+                      ? `Connected (${integrations.github.installations.length})`
+                      : integrations?.github?.configured
+                        ? "Connected"
+                        : "Setup Ready"}
+                  </span>
+                </div>
+                <div className="ops-int-meta">
+                  <span className="ops-chip">
+                    Installations: <strong>{integrations?.github?.installations?.length || 0}</strong>
+                  </span>
+                  <span className="ops-chip">
+                    Manifest: <code>/api/integrations/github/manifest</code>
+                  </span>
+                </div>
+                <div className="ops-int-actions">
+                  <button className="ops-btn primary" type="button" onClick={toggleGithubSetup}>
+                    {integrations?.github?.configured
+                      ? "Install GitHub App"
+                      : showGhSetup
+                        ? "Hide App Manifest & Setup"
+                        : "Install GitHub App"}
+                  </button>
+                </div>
+                {showGhSetup ? (
+                  <div className="ops-int-drawer">
+                    <p className="muted">
+                      Set <code>GITHUB_APP_ID</code>, <code>GITHUB_APP_SLUG</code>, and <code>GITHUB_APP_PRIVATE_KEY</code> on your host to enable 1-click redirects. Ready-to-use manifest JSON:
+                    </p>
+                    <pre className="ops-int-pre">
+                      {ghManifest ? JSON.stringify(ghManifest, null, 2) : "Loading manifest…"}
+                    </pre>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="ops-int-card">
+                <div className="ops-int-head">
+                  <div>
+                    <h3>Slack App</h3>
+                    <p className="muted">Interactive Block Kit triage cards with <strong>Approve &amp; Open Draft PR</strong> / <strong>Reject</strong> buttons.</p>
+                  </div>
+                  <span
+                    className={`ops-chip ${
+                      (integrations?.slack?.installations?.length || 0) > 0 || integrations?.slack?.configured
+                        ? "good"
+                        : ""
+                    }`}
+                  >
+                    {(integrations?.slack?.installations?.length || 0) > 0
+                      ? `Connected (${integrations.slack.installations.length})`
+                      : integrations?.slack?.configured
+                        ? "Connected"
+                        : "Setup Ready"}
+                  </span>
+                </div>
+                <div className="ops-int-meta">
+                  <span className="ops-chip">
+                    Workspaces: <strong>{integrations?.slack?.installations?.length || 0}</strong>
+                  </span>
+                  <span className={`ops-chip ${integrations?.slack?.signing_configured ? "good" : ""}`}>
+                    {integrations?.slack?.signing_configured ? "Slack HMAC active" : "HMAC fail-closed (503)"}
+                  </span>
+                </div>
+                <div className="ops-int-actions">
+                  <button className="ops-btn primary" type="button" onClick={handleSlackInstallClick}>
+                    {integrations?.slack?.configured
+                      ? "Add to Slack"
+                      : showSlackSetup
+                        ? "Hide Slack Setup"
+                        : "Add to Slack"}
+                  </button>
+                </div>
+                {showSlackSetup ? (
+                  <div className="ops-int-drawer">
+                    <ol className="ops-int-steps">
+                      <li>Create a Slack App with OAuth scopes <code>chat:write</code> and <code>incoming-webhook</code>.</li>
+                      <li>Enable <strong>Interactivity &amp; Shortcuts</strong> and set Request URL to <code>POST /api/integrations/slack/actions</code>.</li>
+                      <li>Set <code>SLACK_CLIENT_ID</code>, <code>SLACK_CLIENT_SECRET</code>, and <code>SLACK_SIGNING_SECRET</code> on your GuardOps host.</li>
+                    </ol>
+                  </div>
+                ) : null}
+              </div>
+            </div>
           </section>
 
           <section id="webhooks" className="ops-panel" aria-label="CI Auto-Trigger">
@@ -405,7 +579,7 @@ export default function Dashboard({ session, onLogout, onHome }) {
 
           {error ? <p className="alert">{error}</p> : null}
           <div id="result">
-            <ResultPanel triage={triage} busy={busy === "approve"} onApprove={approve} />
+            <ResultPanel triage={triage} busy={busy === "approve"} slackBusy={busy === "slack-approve" || busy === "slack-reject"} onApprove={approve} onSlackAction={handleSlackAction} />
           </div>
         </div>
       </div>

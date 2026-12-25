@@ -36,7 +36,7 @@ from app.opa_client import OpaClient
 from app.pipeline import run_triage
 from app.scrubber import redact_secrets, strip_controls
 from app.telemetry import TelemetryStore
-from mcp_servers.slack_notifier.tools import SlackNotifier
+from mcp_servers.slack_notifier.tools import SlackNotifier, build_triage_blocks
 
 _MAX_EXTRACTED_LOG_CHARS = 200_000
 _LOG_PRIORITY_KEYWORDS = ("traceback", "error", "failed", "modulenotfounderror", "oomkilled", "exception")
@@ -244,9 +244,26 @@ def process_workflow_failure(
             triage=triage,
             settings=settings,
         )
+        review_url = (
+            f"{settings.guardops_public_url}/app?triage={triage_id}"
+            if settings.guardops_public_url
+            else ""
+        )
+        root_cause_obj = triage.get("root_cause") or {}
+        card = build_triage_blocks(
+            triage_id=triage_id,
+            repo=full_name,
+            workflow_name=workflow_name,
+            branch=branch,
+            root_cause=str(root_cause_obj.get("summary") or "Failure triaged"),
+            category=str(root_cause_obj.get("category") or "unknown"),
+            sandbox_passed=bool((triage.get("sandbox") or {}).get("passed")),
+            review_url=review_url,
+            injection_blocked=bool(triage.get("injection_rules")),
+        )
         notifier = SlackNotifier(settings.slack_webhook_url, transport=slack_transport)
         try:
-            slack_result = notifier.post_triage_summary(summary, approved=True)
+            slack_result = notifier.post_triage_summary(summary, approved=True, blocks=card["blocks"])
             slack_notified = bool(slack_result.get("delivered"))
             slack_status = str(slack_result.get("reason") or ("sent" if slack_notified else "not_sent"))
         except Exception:

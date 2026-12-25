@@ -12,3 +12,5 @@ pytest>=8.3.0
 pyyaml>=6.0.2
 # Pure-Python PostgreSQL driver (no native build). Used for sign-in accounts when DATABASE_URL is set.
 pg8000>=1.31.0
+# RS256 JWT signing for GitHub App installation tokens.
+PyJWT[crypto]>=2.9.0

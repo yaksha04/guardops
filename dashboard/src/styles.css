@@ -659,3 +659,214 @@ html, body { background: #05080f; }
 }
 .draft-pr-note { margin: 0; font-size: 0.76rem; line-height: 1.45; }
 .approve-row .draft-pr-result { flex: 1 1 100%; }
+
+/* One-Click Integrations (GitHub App & Slack) */
+.ops-install-notice {
+  margin: 0 0 0.85rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 6px;
+  background: rgba(61, 220, 151, 0.14);
+  border: 1px solid rgba(61, 220, 151, 0.5);
+  color: #a9f5d2;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+.ops-integrations-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.9rem;
+}
+.ops-int-card {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.95rem;
+  border-radius: 8px;
+  background: var(--ops-bg);
+  border: 1px solid var(--ops-border, rgba(255, 255, 255, 0.1));
+  min-width: 0;
+}
+.ops-int-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.ops-int-head h3 {
+  margin: 0 0 0.2rem;
+  font-size: 0.98rem;
+}
+.ops-int-head p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+.ops-int-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.ops-int-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.ops-int-drawer {
+  padding: 0.7rem;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.78rem;
+  min-width: 0;
+}
+.ops-int-pre {
+  margin: 0.5rem 0 0;
+  padding: 0.6rem;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  line-height: 1.45;
+  max-height: 220px;
+}
+.ops-int-steps {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.35rem;
+  line-height: 1.45;
+}
+
+/* Interactive Slack Triage Card Preview */
+.slack-preview-wrap {
+  margin: 1rem 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.slack-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+}
+.slack-preview-label {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  color: #cfd8e8;
+}
+.slack-card {
+  border-radius: 8px;
+  padding: 0.9rem 1rem;
+  background: rgba(15, 20, 30, 0.85);
+  border: 1px solid rgba(210, 220, 238, 0.16);
+  border-left: 4px solid #36c5f0;
+  display: grid;
+  gap: 0.65rem;
+}
+.slack-card-bot {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+}
+.slack-bot-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  display: inline-grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 0.75rem;
+  background: linear-gradient(135deg, #f3f6fb, #9aa8be);
+  color: #09111f;
+}
+.slack-app-tag {
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 0.08rem 0.32rem;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #dce4f2;
+  letter-spacing: 0.04em;
+}
+.slack-card-body {
+  display: grid;
+  gap: 0.65rem;
+}
+.slack-card-title {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+.slack-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.5rem 0.9rem;
+  font-size: 0.8rem;
+}
+.slack-fields > div {
+  display: grid;
+  gap: 0.12rem;
+}
+.slack-fields span {
+  font-size: 0.7rem;
+  color: var(--ops-muted, #9aa4af);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.slack-root-cause {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.slack-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  padding-top: 0.15rem;
+}
+.slack-btn {
+  border: 0;
+  border-radius: 6px;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+.slack-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.slack-btn-approve {
+  background: #007a5a;
+  color: #ffffff;
+}
+.slack-btn-approve:hover:not(:disabled) { background: #148567; }
+.slack-btn-reject {
+  background: #e01e5a;
+  color: #ffffff;
+}
+.slack-btn-reject:hover:not(:disabled) { background: #eb326a; }
+.slack-outcome {
+  padding: 0.65rem 0.8rem;
+  border-radius: 6px;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+}
+.slack-outcome-title { margin: 0; }
+.slack-outcome.approved {
+  background: rgba(61, 220, 151, 0.12);
+  border: 1px solid rgba(61, 220, 151, 0.45);
+}
+.slack-outcome.rejected {
+  background: rgba(224, 30, 90, 0.12);
+  border: 1px solid rgba(224, 30, 90, 0.45);
+}
+.slack-outcome.denied {
+  background: rgba(245, 196, 81, 0.12);
+  border: 1px solid rgba(245, 196, 81, 0.5);
+}

@@ -87,3 +87,18 @@ export function simulateWebhook(csrf, options = {}) {
     body: JSON.stringify({ csrf, ...options }),
   });
 }
+
+export function getIntegrationsStatus() {
+  return request("/api/integrations/status");
+}
+
+export function getGithubManifest() {
+  return request("/api/integrations/github/manifest");
+}
+
+export function simulateSlackAction(csrf, triageId, action) {
+  return request("/api/integrations/slack/simulate-action", {
+    method: "POST",
+    body: JSON.stringify({ csrf, triage_id: triageId, action }),
+  });
+}
