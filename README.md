@@ -200,3 +200,6 @@ On a push to `main`, the `verify-live-deploy` job runs after those checks pass. 
 ## Team Workspaces, Visual OPA Policy Builder & Encrypted BYOK
 
 GuardOps supports multi-user **Team Workspaces with RBAC** (`owner` / `approver` / `viewer`), a **Visual OPA Policy Builder** (custom protected branches, protected paths, and minimum confidence enforced live by `policy/guardops.rego` with a generated Rego preview), **Fernet-encrypted BYOK** (OpenAI, Groq, Anthropic — raw keys never appear in SQLite bytes, API responses, or exports), and **1-click CSV/JSON Compliance Audit Log exports**. Run the full 11-case synthetic verification suite with `python scripts/run_workspace_poc.py` (see [`docs/poc/workspace-policy-byok-poc.md`](docs/poc/workspace-policy-byok-poc.md)).
+
+GuardOps also includes **Cost/Token Guardrails & Runaway-Loop Circuit Breaker**, **Flaky Test Detection & Quarantine**, **Isolated Pre-PR Dry-Run Verification** (`Before: FAIL -> After: PASS`), **Post-Merge ROI & MTTR Tracking**, and **Multi-Source Webhook Adapters** (GitLab CI, Sentry, Prometheus Alertmanager) — all 100% free-tier ($0). Run the 10-case synthetic POC with `python scripts/run_guardrails_poc.py` (see [`docs/poc/guardrails-flaky-verify-roi-poc.md`](docs/poc/guardrails-flaky-verify-roi-poc.md)).
+

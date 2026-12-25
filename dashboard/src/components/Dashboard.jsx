@@ -14,6 +14,7 @@ import {
   simulateWebhook,
 } from "../api.js";
 import ResultPanel from "./ResultPanel.jsx";
+import GuardrailsPanel from "./GuardrailsPanel.jsx";
 import WorkspacePanel from "./WorkspacePanel.jsx";
 
 const EMPTY_FORM = {
@@ -232,6 +233,7 @@ export default function Dashboard({ session, onLogout, onHome }) {
           <button type="button" className="ops-nav-item active" onClick={() => jump("overview")}>Overview</button>
           <button type="button" className="ops-nav-item" onClick={() => jump("integrations")}>Integrations</button>
           <button type="button" className="ops-nav-item" onClick={() => jump("webhooks")}>CI Auto-Trigger</button>
+          <button type="button" className="ops-nav-item" onClick={() => jump("guardrails")}>Guardrails &amp; ROI</button>
           <button type="button" className="ops-nav-item" onClick={() => jump("explore")}>Explore a log</button>
           <button type="button" className="ops-nav-item" onClick={() => jump("result")}>Triage result</button>
           <button type="button" className="ops-nav-item" onClick={() => jump("activity")}>Recent triages</button>
@@ -502,6 +504,13 @@ export default function Dashboard({ session, onLogout, onHome }) {
           </section>
 
           <WorkspacePanel csrf={csrf} />
+          <GuardrailsPanel
+            csrf={csrf}
+            onTriageCreated={(nextTriage) => {
+              setTriage(nextTriage);
+              refreshSide();
+            }}
+          />
 
           <div className="ops-grid">
             <section id="explore" className="ops-panel">

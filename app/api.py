@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from app.auth import COOKIE, csrf_ok, new_session, passwords_match, read_session
 from app.fixtures.samples import SAMPLES
 from app.pipeline import build_triage_request, open_draft_pr, run_triage
+from app.guardrails import evaluate_guardrails
 from app.workspaces import can_approve, ensure_active_workspace, record_rbac_denial
 
 
@@ -103,7 +104,26 @@ def register_api(app: FastAPI) -> None:
             return JSONResponse({"error": "Sign in required."}, status_code=401)
         if not csrf_ok(current, str(body.get("csrf", ""))):
             return JSONResponse({"error": "CSRF token did not match."}, status_code=400)
-        ws, _role = ensure_active_workspace(request.app.state.store, str(current["u"]))
+        store = request.app.state.store
+        ws, _role = ensure_active_workspace(store, str(current["u"]))
+        gr = evaluate_guardrails(store, ws["id"])
+        if not gr["allowed"]:
+            store.write_audit(
+                action="triage_blocked_guardrail",
+                allow=False,
+                reasons=gr["reasons"],
+                redacted_input={"workspace_id": ws["id"], "actor": str(current["u"])},
+                workspace_id=ws["id"],
+            )
+            msg = (
+                "Circuit breaker is open for this workspace. An owner must reset it."
+                if gr["circuit_breaker_open"]
+                else "Workspace daily triage limit or cost cap exceeded."
+            )
+            return JSONResponse(
+                {"error": msg, "reasons": gr["reasons"], "guardrails": gr["opa_guardrails"]},
+                status_code=gr["http_status"],
+            )
         try:
             payload = build_triage_request(body)
             outcome = run_triage(

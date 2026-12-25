@@ -218,3 +218,72 @@ test_workspace_policy_allows_safe_patch if {
 	decision.allow == true
 	"tier2_draft_pr_sandbox" in decision.reasons
 }
+
+test_guardrail_denies_budget_exceeded if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_draft_pr",
+		"sandbox_passed": true,
+		"guardrails": {
+			"budget_exceeded": true,
+			"circuit_breaker_open": false,
+			"flaky_suppressed": false,
+		},
+	})
+	decision.allow == false
+	"budget_exceeded" in decision.reasons
+}
+
+test_guardrail_denies_budget_exceeded_on_comment if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_issue_comment",
+		"guardrails": {
+			"budget_exceeded": true,
+			"circuit_breaker_open": false,
+			"flaky_suppressed": false,
+		},
+	})
+	decision.allow == false
+	"budget_exceeded" in decision.reasons
+}
+
+test_guardrail_denies_circuit_breaker_open if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_draft_pr",
+		"sandbox_passed": true,
+		"guardrails": {
+			"budget_exceeded": false,
+			"circuit_breaker_open": true,
+			"flaky_suppressed": false,
+		},
+	})
+	decision.allow == false
+	"circuit_breaker_open" in decision.reasons
+}
+
+test_guardrail_denies_flaky_suppressed_draft_pr if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_draft_pr",
+		"sandbox_passed": true,
+		"guardrails": {
+			"budget_exceeded": false,
+			"circuit_breaker_open": false,
+			"flaky_suppressed": true,
+		},
+	})
+	decision.allow == false
+	"flaky_suppressed" in decision.reasons
+}
+
+test_guardrail_allows_clean_guardrails if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_draft_pr",
+		"sandbox_passed": true,
+		"guardrails": {
+			"budget_exceeded": false,
+			"circuit_breaker_open": false,
+			"flaky_suppressed": false,
+		},
+	})
+	decision.allow == true
+	"tier2_draft_pr_sandbox" in decision.reasons
+}

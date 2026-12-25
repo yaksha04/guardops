@@ -67,6 +67,25 @@ workspace_policy_ok if {
 	not workspace_low_confidence_hit
 }
 
+# Cost/budget, circuit breaker, and flaky suppression guardrails (optional input.guardrails).
+# When omitted, these violations are false and baseline fail-closed gates apply.
+guardrail_budget_exceeded if {
+	input.guardrails.budget_exceeded == true
+}
+
+guardrail_circuit_breaker_open if {
+	input.guardrails.circuit_breaker_open == true
+}
+
+guardrail_flaky_suppressed if {
+	input.guardrails.flaky_suppressed == true
+}
+
+guardrails_ok if {
+	not guardrail_budget_exceeded
+	not guardrail_circuit_breaker_open
+}
+
 # Shared Tier 2 gates. `== false` and `== true` reject missing values.
 tier2_gates if {
 	input.human_approved == true
@@ -75,6 +94,7 @@ tier2_gates if {
 	input.injection_detected == false
 	input.touches_protected_branch == false
 	workspace_policy_ok
+	guardrails_ok
 }
 
 allow if {
@@ -91,6 +111,7 @@ allow if {
 	input.action == "create_draft_pr"
 	tier2_gates
 	input.sandbox_passed == true
+	not guardrail_flaky_suppressed
 }
 
 reasons contains "tier1_read" if {
@@ -157,6 +178,24 @@ reasons contains "workspace_low_confidence" if {
 	not allow
 	input.action in write_actions
 	workspace_low_confidence_hit
+}
+
+reasons contains "budget_exceeded" if {
+	not allow
+	input.action in write_actions
+	guardrail_budget_exceeded
+}
+
+reasons contains "circuit_breaker_open" if {
+	not allow
+	input.action in write_actions
+	guardrail_circuit_breaker_open
+}
+
+reasons contains "flaky_suppressed" if {
+	not allow
+	input.action == "create_draft_pr"
+	guardrail_flaky_suppressed
 }
 
 reasons contains "sandbox_required" if {

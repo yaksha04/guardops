@@ -361,6 +361,7 @@ def handle_slack_action(
         stored["decision_at"] = _utc_now()
         stored["decision_reasons"] = ["human_rejected"]
         store.save_triage(triage_id, stored)
+        store.update_triage_outcome_status(triage_id, "rejected")
         store.write_audit(
             action="slack_reject_pr",
             allow=False,
