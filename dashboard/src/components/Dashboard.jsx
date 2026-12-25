@@ -14,6 +14,7 @@ import {
   simulateWebhook,
 } from "../api.js";
 import ResultPanel from "./ResultPanel.jsx";
+import WorkspacePanel from "./WorkspacePanel.jsx";
 
 const EMPTY_FORM = {
   logs: "",
@@ -499,6 +500,8 @@ export default function Dashboard({ session, onLogout, onHome }) {
               </div>
             )}
           </section>
+
+          <WorkspacePanel csrf={csrf} />
 
           <div className="ops-grid">
             <section id="explore" className="ops-panel">
