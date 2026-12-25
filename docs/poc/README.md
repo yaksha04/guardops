@@ -8,6 +8,7 @@ This folder is the dedicated proof-of-concept documentation for GuardOps. It is 
 | --- | --- |
 | [github-and-slack-poc.md](github-and-slack-poc.md) | The live GitHub Draft PR on the sandbox repository, the read-first and human-approved write flow, the Slack webhook retry proof (HTTP 500 then 200) with the captured payload, and how to switch Render or a local run to live GitHub and a real Slack webhook |
 | [webhook-auto-trigger-poc.md](webhook-auto-trigger-poc.md) | The GitHub `workflow_run` CI failure webhook auto-trigger: 8 false/negative (adversarial) cases and 4 synthetic end-to-end cases run by `scripts/run_webhook_poc.py`, plus the dashboard Demo Mode vs live Draft PR labels |
+| [workspace-policy-byok-poc.md](workspace-policy-byok-poc.md) | Team Workspaces + RBAC, Visual OPA Policy Builder (live OPA enforcement), Fernet-encrypted BYOK, and CSV/JSON Compliance Audit Export: 7 false/negative cases (F1–F7) and 4 positive E2E cases (P1–P4) run by `scripts/run_workspace_poc.py` |
 | [end-to-end-walkthrough.md](end-to-end-walkthrough.md) | Secret scrubbing, prompt-injection blocking, incident-memory RAG, structured triage with line citations, sandbox verification, fail-closed OPA, signed human approvals, telemetry, and PostgreSQL-backed accounts, each with the observed output |
 
 ## What the POC runs

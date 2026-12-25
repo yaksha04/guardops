@@ -182,3 +182,17 @@ Companies do not want to paste manual `GITHUB_TOKEN` or webhook URLs. GuardOps p
 - **Signature & replay protection:** Verifies `X-Slack-Request-Timestamp` (rejects missing, non-numeric, or `>300s` drift with HTTP `401`) and `X-Slack-Signature` (`v0=` + HMAC-SHA256 over `v0:{timestamp}:{raw_body}`) with `hmac.compare_digest`.
 - **Fail-closed:** Returns HTTP `503` (`slack_signing_secret_not_configured`) whenever `SLACK_SIGNING_SECRET` is unset.
 - **OPA gate on every Slack approval:** Clicking **Approve & Open Draft PR** re-evaluates OPA fail-closed and mints a signed approval token before calling `GitHubTools.create_draft_pr`. Injection-tainted or unverified triages are denied with zero PRs opened; clicking **Reject** records the actor and opens zero PRs.
+
+## Team Workspaces, Visual OPA Policy Builder, BYOK & Audit Export
+
+| Method & Path | Role Required | Purpose |
+| --- | --- | --- |
+| `GET /api/workspaces/current` | Any signed-in user | Returns active workspace (auto-provisioned on first access), caller role, workspaces list, members, policy rules, masked BYOK config, and generated Rego preview |
+| `POST /api/workspaces` | Any signed-in user | Create a new team workspace (caller becomes `owner`) |
+| `POST /api/workspaces/{ws_id}/switch` | Workspace member | Switch active workspace (`403` + `rbac_denied` audit for non-members) |
+| `POST /api/workspaces/{ws_id}/members` | `owner` | Add or update member role (`owner`, `approver`, `viewer`) |
+| `PUT /api/workspaces/{ws_id}/policy` | `owner` | Save Visual OPA Policy rules (`protected_branches`, `protected_paths`, `min_confidence`, `require_sandbox_pass`), enforced live by `policy/guardops.rego` |
+| `GET /api/workspaces/{ws_id}/policy/rego` | Workspace member | Live generated Rego snippet reflecting the workspace's visual rules |
+| `PUT /api/workspaces/{ws_id}/byok` | `owner` | Save Fernet-encrypted BYOK key (`groq`, `openai`, `anthropic`, `none`); returns only masked `••••xxxx` hint |
+| `DELETE /api/workspaces/{ws_id}/byok` | `owner` | Clear stored BYOK key |
+| `GET /api/workspaces/{ws_id}/audit/export?format=json\|csv` | Workspace member | Download scrubbed compliance audit log (`Content-Disposition: attachment`) |

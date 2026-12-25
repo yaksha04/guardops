@@ -196,3 +196,7 @@ User-session impact (time saved, incidents avoided, operator satisfaction): [FIL
 `.github/workflows/eval-gate.yml` runs on every push and pull request: dashboard build, pytest, OPA tests, the offline 55-case gate, `docker compose build`, the networkless Docker sandbox check, and a `Dockerfile.cloud` build.
 
 On a push to `main`, the `verify-live-deploy` job runs after those checks pass. It triggers the Render deploy hook stored in the `RENDER_DEPLOY_HOOK_URL` repository secret, then waits up to 15 minutes for `https://guardops-yaksha04.onrender.com/health` to report ok and for the live dashboard bundle to match the bundle built from that commit, and fails if the live site is unhealthy or still serves an older commit.
+
+## Team Workspaces, Visual OPA Policy Builder & Encrypted BYOK
+
+GuardOps supports multi-user **Team Workspaces with RBAC** (`owner` / `approver` / `viewer`), a **Visual OPA Policy Builder** (custom protected branches, protected paths, and minimum confidence enforced live by `policy/guardops.rego` with a generated Rego preview), **Fernet-encrypted BYOK** (OpenAI, Groq, Anthropic — raw keys never appear in SQLite bytes, API responses, or exports), and **1-click CSV/JSON Compliance Audit Log exports**. Run the full 11-case synthetic verification suite with `python scripts/run_workspace_poc.py` (see [`docs/poc/workspace-policy-byok-poc.md`](docs/poc/workspace-policy-byok-poc.md)).
