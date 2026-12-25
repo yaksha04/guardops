@@ -15,6 +15,7 @@ from fastapi.templating import Jinja2Templates
 from app.api import register_api
 from app.integrations import register_integrations
 from app.webhooks import register_webhooks
+from app.workspaces import register_workspaces
 from app.auth import COOKIE, csrf_ok, new_session, passwords_match, read_session, shared_deploy_problems
 from app.config import ROOT, load_settings
 from app.fixtures.samples import SAMPLES
@@ -82,6 +83,7 @@ def create_app() -> FastAPI:
     register_api(app)
     register_webhooks(app)
     register_integrations(app)
+    register_workspaces(app)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

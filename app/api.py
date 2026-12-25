@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from app.auth import COOKIE, csrf_ok, new_session, passwords_match, read_session
 from app.fixtures.samples import SAMPLES
 from app.pipeline import build_triage_request, open_draft_pr, run_triage
+from app.workspaces import can_approve, ensure_active_workspace, record_rbac_denial
 
 
 def register_api(app: FastAPI) -> None:
@@ -102,9 +103,16 @@ def register_api(app: FastAPI) -> None:
             return JSONResponse({"error": "Sign in required."}, status_code=401)
         if not csrf_ok(current, str(body.get("csrf", ""))):
             return JSONResponse({"error": "CSRF token did not match."}, status_code=400)
+        ws, _role = ensure_active_workspace(request.app.state.store, str(current["u"]))
         try:
             payload = build_triage_request(body)
-            outcome = run_triage(**payload, human_approved=False, **_services(request))
+            outcome = run_triage(
+                **payload,
+                human_approved=False,
+                workspace_id=ws["id"],
+                workspace_policy=ws["policy"],
+                **_services(request),
+            )
         except ValueError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
         return outcome
@@ -127,13 +135,41 @@ def register_api(app: FastAPI) -> None:
         if not csrf_ok(current, str(body.get("csrf", ""))):
             return JSONResponse({"error": "CSRF token did not match."}, status_code=400)
         services = _services(request)
+        username = str(current["u"])
+        store = services["store"]
+        stored = store.load_triage(triage_id)
+        triage_ws_id = stored.get("workspace_id") if isinstance(stored, dict) else None
+        if triage_ws_id:
+            eff_ws = store.get_workspace(str(triage_ws_id))
+            caller_role = store.get_member_role(str(triage_ws_id), username) if eff_ws else None
+        else:
+            eff_ws, caller_role = ensure_active_workspace(store, username)
+        if not can_approve(caller_role):
+            record_rbac_denial(
+                store,
+                workspace_id=eff_ws["id"] if eff_ws else None,
+                username=username,
+                role=caller_role,
+                attempted_action="approve_draft_pr",
+                triage_id=triage_id,
+            )
+            return JSONResponse(
+                {
+                    "ok": False,
+                    "error": "Forbidden: approver or owner role required to approve Draft PRs.",
+                    "reasons": ["rbac_denied"],
+                },
+                status_code=403,
+            )
         result = open_draft_pr(
             triage_id,
             settings=services["settings"],
-            store=services["store"],
+            store=store,
             opa=services["opa"],
             memory=services["memory"],
             github=request.app.state.github,
+            workspace_id=eff_ws["id"] if eff_ws else None,
+            workspace_policy=eff_ws["policy"] if eff_ws else None,
         )
         status = 200 if result.get("ok") else 403
         return JSONResponse(result, status_code=status)

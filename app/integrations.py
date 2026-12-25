@@ -34,6 +34,7 @@ from app.opa_client import OpaClient
 from app.pipeline import open_draft_pr
 from app.scrubber import redact_secrets
 from app.telemetry import TelemetryStore
+from app.workspaces import can_approve, ensure_active_workspace, record_rbac_denial
 from mcp_servers.github_readonly.tools import GitHubTools
 
 _OAUTH_STATE_SALT = "guardops-oauth-state-v1"
@@ -229,6 +230,8 @@ def handle_slack_action(
     memory: IncidentMemory,
     github: GitHubTools,
     channel: str = "slack",
+    workspace_id: str | None = None,
+    workspace_policy: dict | None = None,
 ) -> dict[str, Any]:
     """Execute a Slack interactive Approve or Reject action behind OPA fail-closed checks."""
     clean_actor = (actor or "unknown").strip().lstrip("@") or "unknown"
@@ -270,6 +273,8 @@ def handle_slack_action(
             opa=opa,
             memory=memory,
             github=github,
+            workspace_id=workspace_id,
+            workspace_policy=workspace_policy,
         )
         updated = result.get("triage") or store.load_triage(triage_id) or stored
         if not result.get("ok"):
@@ -673,16 +678,46 @@ def register_integrations(app: FastAPI) -> None:
         if not action_id:
             return JSONResponse({"error": "action must be 'approve' or 'reject'"}, status_code=400)
 
+        username = str(session.get("u") or session.get("user") or "demo")
+        store = request.app.state.store
+        stored = store.load_triage(triage_id)
+        triage_ws_id = stored.get("workspace_id") if isinstance(stored, dict) else None
+        if triage_ws_id:
+            eff_ws = store.get_workspace(str(triage_ws_id))
+            caller_role = store.get_member_role(str(triage_ws_id), username) if eff_ws else None
+        else:
+            eff_ws, caller_role = ensure_active_workspace(store, username)
+        if not can_approve(caller_role):
+            record_rbac_denial(
+                store,
+                workspace_id=eff_ws["id"] if eff_ws else None,
+                username=username,
+                role=caller_role,
+                attempted_action=f"slack_{action}",
+                triage_id=triage_id,
+            )
+            return JSONResponse(
+                {
+                    "ok": False,
+                    "decision": "rbac_denied",
+                    "error": "Forbidden: approver or owner role required for Slack approve/reject actions.",
+                    "reasons": ["rbac_denied"],
+                },
+                status_code=403,
+            )
+
         outcome = handle_slack_action(
             action_id=action_id,
             triage_id=triage_id,
-            actor=str(session.get("user") or "demo"),
+            actor=username,
             settings=request.app.state.settings,
-            store=request.app.state.store,
+            store=store,
             opa=request.app.state.opa,
             memory=request.app.state.memory,
             github=request.app.state.github,
             channel="slack",
+            workspace_id=eff_ws["id"] if eff_ws else None,
+            workspace_policy=eff_ws["policy"] if eff_ws else None,
         )
         return JSONResponse(
             {
