@@ -61,7 +61,17 @@ export default function ResultPanel({ triage, busy, slackBusy = false, onApprove
           <Metric label="Evidence" value={String(triage.root_cause.confidence)} note="Not a production accuracy rate" />
           <Metric label="Critic" value={triage.critic.verified ? "verified" : "blocked"} tone={triage.critic.verified ? "good" : "bad"} />
           <Metric label="Sandbox" value={triage.sandbox.passed ? "passed" : triage.sandbox.backend} tone={triage.sandbox.passed ? "good" : "wait"} />
-          <Metric label="Measured" value={`${Number(triage.duration_sec).toFixed(3)}s`} note={triage.mode} />
+          <Metric
+            label="Pre-PR Proof"
+            value={triage.verification ? `${triage.verification.before_status} -> ${triage.verification.after_status}` : "—"}
+            tone={triage.verification?.status === "passed" ? "good" : "bad"}
+            note={triage.verification ? `${triage.verification.duration_ms}ms` : ""}
+          />
+          <Metric
+            label="Measured"
+            value={`${Number(triage.duration_sec).toFixed(3)}s`}
+            note={triage.usage ? `${triage.usage.total_tokens} tok · ${Number(triage.usage.cost_usd || 0).toFixed(4)}` : triage.mode}
+          />
         </div>
       </div>
 
@@ -287,6 +297,7 @@ function SlackInteractiveCard({ triage, busy, onAction }) {
             <div><span>Branch</span><code>{triage.branch}</code></div>
             <div><span>Category</span><code>{triage.root_cause.category}</code></div>
             <div><span>Sandbox</span><strong>{injectionBlocked ? "Blocked (injection)" : triage.sandbox.passed ? "Passed" : "Not verified"}</strong></div>
+            <div><span>Pre-PR Check</span><strong>{triage.verification ? `Before: ${triage.verification.before_status} -> After: ${triage.verification.after_status}` : "—"}</strong></div>
             <div><span>Triage ID</span><code>{String(triage.id || "").slice(0, 12)}</code></div>
           </div>
           <p className="slack-root-cause">

@@ -152,3 +152,50 @@ export function clearWorkspaceByok(csrf, wsId) {
 export function getAuditExportUrl(wsId, format = "json") {
   return `/api/workspaces/${encodeURIComponent(wsId)}/audit/export?format=${encodeURIComponent(format)}`;
 }
+
+export function getGuardrailsStatus() {
+  return request("/api/guardrails/status");
+}
+
+export function updateGuardrailsSettings(csrf, settings) {
+  return request("/api/guardrails/settings", {
+    method: "PUT",
+    body: JSON.stringify({ csrf, ...settings }),
+  });
+}
+
+export function resetCircuitBreaker(csrf) {
+  return request("/api/guardrails/circuit-breaker/reset", {
+    method: "POST",
+    body: JSON.stringify({ csrf }),
+  });
+}
+
+export function getFlakyTests() {
+  return request("/api/guardrails/flaky");
+}
+
+export function quarantineFlakyTest(csrf, payload) {
+  return request("/api/guardrails/flaky/quarantine", {
+    method: "POST",
+    body: JSON.stringify({ csrf, ...payload }),
+  });
+}
+
+export function unquarantineFlakyTest(csrf, signature) {
+  return request(`/api/guardrails/flaky/${encodeURIComponent(signature)}`, {
+    method: "DELETE",
+    body: JSON.stringify({ csrf }),
+  });
+}
+
+export function getGuardrailsRoi() {
+  return request("/api/guardrails/roi");
+}
+
+export function simulateMultiWebhook(csrf, source) {
+  return request("/api/webhooks/multi/simulate", {
+    method: "POST",
+    body: JSON.stringify({ csrf, source }),
+  });
+}
