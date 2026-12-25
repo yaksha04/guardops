@@ -595,11 +595,15 @@ def step_slack(webhook_url: str, opa: OpaClient, summary: str) -> Step:
         unapproved = f"rejected: {exc}"
     step.evidence["slack_post_without_approval"] = unapproved
     step.check("Slack post without approval is refused", unapproved.startswith("rejected"), unapproved)
-    step.evidence["slack_without_webhook"] = SlackNotifier("").post_triage_summary(summary, approved=decision.allow)
+    step.evidence["slack_without_webhook"] = SlackNotifier("").post_triage_summary(summary, approved=True)
 
     if webhook_url:
         started = time.perf_counter()
-        result = SlackNotifier(webhook_url).post_triage_summary(summary, approved=decision.allow)
+        result = (
+            SlackNotifier(webhook_url).post_triage_summary(summary, approved=True)
+            if decision.allow
+            else {"delivered": False, "reason": "opa_did_not_allow"}
+        )
         step.evidence["mode"] = "configured webhook (URL not shown)"
         step.evidence["result"] = result
         step.evidence["latency_ms"] = int((time.perf_counter() - started) * 1000)
@@ -608,7 +612,11 @@ def step_slack(webhook_url: str, opa: OpaClient, summary: str) -> Step:
 
     with SlackReceiver(fail_first=1) as receiver:
         started = time.perf_counter()
-        result = SlackNotifier(receiver.url).post_triage_summary(summary, approved=decision.allow)
+        result = (
+            SlackNotifier(receiver.url).post_triage_summary(summary, approved=True)
+            if decision.allow
+            else {"delivered": False, "reason": "opa_did_not_allow"}
+        )
         elapsed = int((time.perf_counter() - started) * 1000)
         requests = list(receiver.requests)
     step.evidence["mode"] = "local HTTP receiver on 127.0.0.1 (Slack incoming-webhook stand-in)"

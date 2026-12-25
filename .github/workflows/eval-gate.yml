@@ -20,12 +20,12 @@ jobs:
       - name: Build the React dashboard
         working-directory: dashboard
         run: npm install && npm run build
-      - name: Unit and flow tests
-        run: pytest
       - name: Install OPA
         run: |
           curl -fsSL -o /usr/local/bin/opa https://openpolicyagent.org/downloads/v0.70.0/opa_linux_amd64_static
           chmod +x /usr/local/bin/opa
+      - name: Unit and flow tests
+        run: pytest
       - name: OPA policy tests
         run: opa test policy/ -v
       - name: 55-case regression gate
