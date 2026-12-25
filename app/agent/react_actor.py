@@ -46,6 +46,10 @@ class ActorResult:
     root_cause: RootCause
     remediation: Remediation
     pattern_id: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    model: str = ""
 
 
 class ReactActor:
@@ -119,13 +123,31 @@ class ReactActor:
     def _llm(self, ctx: ActorContext, cap: int, triage_id: str, client: LLMClient) -> ActorResult:
         messages = _messages(ctx, self.contract)
         steps: list[ReactStep] = []
+        prompt_tokens = 0
+        completion_tokens = 0
+        last_model = ""
         for index in range(1, cap + 1):
             if index == cap:
                 steps.append(self._finish_step(index, ctx, "Step budget reached. Finishing from the evidence."))
                 hit = _hit_for(ctx)
                 root, fix = _objects_from_hit(hit, ctx)
-                return ActorResult("llm_budget_fallback", steps, root, fix, hit.pattern_id)
+                return ActorResult(
+                    "llm_budget_fallback",
+                    steps,
+                    root,
+                    fix,
+                    hit.pattern_id,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=prompt_tokens + completion_tokens,
+                    model=last_model,
+                )
             response = client.chat(messages, model_slot=self.model_slot)
+            last_model = response.model or last_model
+            if response.tokens_in is not None:
+                prompt_tokens += int(response.tokens_in)
+            if response.tokens_out is not None:
+                completion_tokens += int(response.tokens_out)
             try:
                 parsed = _parse_action(response.text)
             except ValueError as exc:
@@ -145,14 +167,34 @@ class ReactActor:
                     messages.append({"role": "user", "content": observation})
                     continue
                 steps.append(ReactStep(index, thought, "finish", {}, "accepted"))
-                return ActorResult("llm", steps, finish.root_cause, finish.remediation, "llm")
+                return ActorResult(
+                    "llm",
+                    steps,
+                    finish.root_cause,
+                    finish.remediation,
+                    "llm",
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=prompt_tokens + completion_tokens,
+                    model=last_model,
+                )
             observation = self.broker.call(action, action_input, ctx, triage_id)
             steps.append(ReactStep(index, thought, action, action_input, observation))
             messages.append({"role": "assistant", "content": response.text})
             messages.append({"role": "user", "content": observation})
         hit = _hit_for(ctx)
         root, fix = _objects_from_hit(hit, ctx)
-        return ActorResult("llm_budget_fallback", steps, root, fix, hit.pattern_id)
+        return ActorResult(
+            "llm_budget_fallback",
+            steps,
+            root,
+            fix,
+            hit.pattern_id,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=prompt_tokens + completion_tokens,
+            model=last_model,
+        )
 
     def _finish_step(self, index: int, ctx: ActorContext, thought: str) -> ReactStep:
         return ReactStep(index, thought, "finish", {}, "heuristic finish")
