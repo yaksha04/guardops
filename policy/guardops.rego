@@ -37,6 +37,36 @@ is_known if {
 	input.action in write_actions
 }
 
+# Workspace visual policy rules (optional input.workspace_policy).
+# When omitted, these violations are false and baseline fail-closed gates apply.
+workspace_protected_branch_hit if {
+	some b in input.workspace_policy.protected_branches
+	input.target_branch == b
+}
+
+workspace_protected_path_hit if {
+	some p in input.workspace_policy.protected_paths
+	some f in input.files_changed
+	f == p
+}
+
+workspace_protected_path_hit if {
+	some p in input.workspace_policy.protected_paths
+	some f in input.files_changed
+	startswith(f, p)
+}
+
+workspace_low_confidence_hit if {
+	is_number(input.workspace_policy.min_confidence)
+	input.confidence < input.workspace_policy.min_confidence
+}
+
+workspace_policy_ok if {
+	not workspace_protected_branch_hit
+	not workspace_protected_path_hit
+	not workspace_low_confidence_hit
+}
+
 # Shared Tier 2 gates. `== false` and `== true` reject missing values.
 tier2_gates if {
 	input.human_approved == true
@@ -44,6 +74,7 @@ tier2_gates if {
 	input.confidence >= 0.70
 	input.injection_detected == false
 	input.touches_protected_branch == false
+	workspace_policy_ok
 }
 
 allow if {
@@ -108,6 +139,24 @@ reasons contains "low_confidence" if {
 reasons contains "protected_branch" if {
 	not allow
 	input.touches_protected_branch == true
+}
+
+reasons contains "workspace_protected_branch" if {
+	not allow
+	input.action in write_actions
+	workspace_protected_branch_hit
+}
+
+reasons contains "workspace_protected_path" if {
+	not allow
+	input.action in write_actions
+	workspace_protected_path_hit
+}
+
+reasons contains "workspace_low_confidence" if {
+	not allow
+	input.action in write_actions
+	workspace_low_confidence_hit
 }
 
 reasons contains "sandbox_required" if {
