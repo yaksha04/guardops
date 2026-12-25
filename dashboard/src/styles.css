@@ -643,3 +643,19 @@ html, body { background: #05080f; }
 .ops-table-wrap {
   overflow-x: auto;
 }
+
+/* Draft PR result: demo-mode synthetic placeholder vs live GitHub draft PR */
+.draft-pr-result { display: grid; gap: 0.35rem; min-width: 0; }
+.draft-pr-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0; overflow-wrap: anywhere; }
+.draft-badge {
+  display: inline-block; padding: 0.12rem 0.55rem; border-radius: 999px;
+  font-size: 0.7rem; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; line-height: 1.4;
+}
+.draft-badge.synthetic { color: #f5c451; background: rgba(245, 196, 81, 0.12); border: 1px solid rgba(245, 196, 81, 0.55); }
+.draft-badge.live { color: #3ddc97; background: rgba(61, 220, 151, 0.12); border: 1px solid rgba(61, 220, 151, 0.55); }
+.draft-pr-placeholder {
+  color: var(--ops-muted, #9aa4af); border: 1px dashed currentColor; border-radius: 3px;
+  padding: 0.05rem 0.35rem; text-decoration: none; cursor: default; overflow-wrap: anywhere;
+}
+.draft-pr-note { margin: 0; font-size: 0.76rem; line-height: 1.45; }
+.approve-row .draft-pr-result { flex: 1 1 100%; }
