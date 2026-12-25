@@ -94,6 +94,30 @@ class TelemetryStore:
                     created_at TEXT NOT NULL,
                     payload TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS webhook_events (
+                    id INTEGER PRIMARY KEY,
+                    created_at TEXT NOT NULL,
+                    delivery_id TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    repo TEXT NOT NULL,
+                    workflow_name TEXT NOT NULL,
+                    branch TEXT NOT NULL,
+                    commit_sha TEXT NOT NULL,
+                    run_id TEXT NOT NULL,
+                    run_url TEXT NOT NULL,
+                    conclusion TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    triage_id TEXT,
+                    slack_notified INTEGER NOT NULL DEFAULT 0,
+                    slack_status TEXT NOT NULL DEFAULT '',
+                    simulated INTEGER NOT NULL DEFAULT 0
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_webhook_delivery ON webhook_events(delivery_id);
+                CREATE INDEX IF NOT EXISTS idx_webhook_repo_run ON webhook_events(repo, run_id);
                 """
             )
 
@@ -222,3 +246,142 @@ class TelemetryStore:
         if row is None:
             return None
         return json.loads(row["payload"])
+
+    def record_webhook_event(
+        self,
+        *,
+        delivery_id: str,
+        event_type: str,
+        action: str,
+        repo: str,
+        workflow_name: str,
+        branch: str,
+        commit_sha: str,
+        run_id: str,
+        run_url: str,
+        conclusion: str,
+        status: str,
+        reason: str = "",
+        triage_id: str | None = None,
+        slack_notified: bool = False,
+        slack_status: str = "",
+        simulated: bool = False,
+    ) -> int:
+        with self._connect() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO webhook_events (
+                    created_at, delivery_id, event_type, action, repo, workflow_name,
+                    branch, commit_sha, run_id, run_url, conclusion, status, reason,
+                    triage_id, slack_notified, slack_status, simulated
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    _utc_now(),
+                    delivery_id,
+                    event_type,
+                    action,
+                    repo,
+                    workflow_name,
+                    branch,
+                    commit_sha,
+                    run_id,
+                    run_url,
+                    conclusion,
+                    status,
+                    reason,
+                    triage_id,
+                    1 if slack_notified else 0,
+                    slack_status,
+                    1 if simulated else 0,
+                ),
+            )
+            return int(cursor.lastrowid)
+
+    def update_webhook_event(
+        self,
+        event_id: int,
+        *,
+        status: str,
+        reason: str = "",
+        triage_id: str | None = None,
+        slack_notified: bool = False,
+        slack_status: str = "",
+    ) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE webhook_events
+                SET status = ?, reason = ?, triage_id = ?, slack_notified = ?, slack_status = ?
+                WHERE id = ?
+                """,
+                (
+                    status,
+                    reason,
+                    triage_id,
+                    1 if slack_notified else 0,
+                    slack_status,
+                    event_id,
+                ),
+            )
+
+    def find_webhook_duplicate(
+        self,
+        *,
+        delivery_id: str = "",
+        repo: str = "",
+        run_id: str = "",
+    ) -> dict | None:
+        with self._connect() as conn:
+            row = None
+            if delivery_id:
+                row = conn.execute(
+                    "SELECT * FROM webhook_events WHERE delivery_id = ? ORDER BY id DESC LIMIT 1",
+                    (delivery_id,),
+                ).fetchone()
+            if row is None and repo and run_id:
+                row = conn.execute(
+                    """
+                    SELECT * FROM webhook_events
+                    WHERE repo = ? AND run_id = ? AND status IN ('accepted', 'triaged', 'blocked', 'failed')
+                    ORDER BY id DESC LIMIT 1
+                    """,
+                    (repo, run_id),
+                ).fetchone()
+        return self._webhook_row_to_dict(row) if row is not None else None
+
+    def get_webhook_event(self, event_id: int) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM webhook_events WHERE id = ?", (event_id,)).fetchone()
+        return self._webhook_row_to_dict(row) if row is not None else None
+
+    def recent_webhook_events(self, limit: int = 20) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM webhook_events ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [self._webhook_row_to_dict(row) for row in rows]
+
+    @staticmethod
+    def _webhook_row_to_dict(row: sqlite3.Row) -> dict:
+        return {
+            "id": row["id"],
+            "created_at": row["created_at"],
+            "delivery_id": row["delivery_id"],
+            "event_type": row["event_type"],
+            "action": row["action"],
+            "repo": row["repo"],
+            "workflow_name": row["workflow_name"],
+            "branch": row["branch"],
+            "commit_sha": row["commit_sha"],
+            "run_id": row["run_id"],
+            "run_url": row["run_url"],
+            "conclusion": row["conclusion"],
+            "status": row["status"],
+            "reason": row["reason"],
+            "triage_id": row["triage_id"],
+            "slack_notified": bool(row["slack_notified"]),
+            "slack_status": row["slack_status"],
+            "simulated": bool(row["simulated"]),
+        }

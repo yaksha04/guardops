@@ -109,6 +109,15 @@ def register_api(app: FastAPI) -> None:
             return JSONResponse({"error": str(exc)}, status_code=400)
         return outcome
 
+    @app.get("/api/triage/{triage_id}")
+    def get_triage(request: Request, triage_id: str):
+        if _session(request) is None:
+            return JSONResponse({"error": "Sign in required."}, status_code=401)
+        stored = request.app.state.store.load_triage(triage_id)
+        if stored is None:
+            return JSONResponse({"error": "Triage not found."}, status_code=404)
+        return stored
+
     @app.post("/api/triage/{triage_id}/approve")
     async def approve(request: Request, triage_id: str):
         current = _session(request)

@@ -620,3 +620,26 @@ html, body { background: #05080f; }
 .glass-minimal { display: grid; }
 .glass-minimal .glass-shell { width: 100%; min-height: calc(100vh - 2.5rem); grid-template-rows: auto 1fr; }
 .glass-minimal-hero { align-self: center; margin: 2rem 0 4rem; }
+
+/* CI Auto-Trigger (GitHub Webhook) panel */
+.ops-webhook-head {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ops-webhook-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.75rem;
+}
+.ops-webhook-status code,
+.ops-panel-meta code {
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  background: var(--ops-bg);
+  padding: 0.08rem 0.3rem;
+  border-radius: 3px;
+}
+.ops-table-wrap {
+  overflow-x: auto;
+}

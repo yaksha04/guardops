@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.api import register_api
+from app.webhooks import register_webhooks
 from app.auth import COOKIE, csrf_ok, new_session, passwords_match, read_session, shared_deploy_problems
 from app.config import ROOT, load_settings
 from app.fixtures.samples import SAMPLES
@@ -78,6 +79,7 @@ def create_app() -> FastAPI:
     if assets.is_dir():
         app.mount("/assets", StaticFiles(directory=str(assets)), name="dashboard-assets")
     register_api(app)
+    register_webhooks(app)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
