@@ -46,7 +46,9 @@ def create_app() -> FastAPI:
             settings = replace(settings, database_path=Path(database))
         app.state.settings = settings
         app.state.store = TelemetryStore(settings.database_path)
-        app.state.users = UserStore(settings.database_path)
+        # Tests pin a temporary SQLite file through app.state.database_path; keep them on SQLite.
+        users_url = "" if database is not None else settings.database_url
+        app.state.users = UserStore(settings.database_path, users_url)
         app.state.memory = IncidentMemory(settings.database_path)
         app.state.opa = OpaClient(
             settings.opa_url,

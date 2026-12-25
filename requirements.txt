@@ -10,3 +10,5 @@ httpx>=0.27.0
 python-multipart>=0.0.12
 pytest>=8.3.0
 pyyaml>=6.0.2
+# Pure-Python PostgreSQL driver (no native build). Used for sign-in accounts when DATABASE_URL is set.
+pg8000>=1.31.0
