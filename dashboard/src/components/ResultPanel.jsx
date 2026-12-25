@@ -36,7 +36,7 @@ function DraftPrResult({ draft, compact = false }) {
   );
 }
 
-export default function ResultPanel({ triage, busy, onApprove }) {
+export default function ResultPanel({ triage, busy, slackBusy = false, onApprove, onSlackAction }) {
   if (!triage) {
     return (
       <section className="ops-panel empty-result">
@@ -66,6 +66,13 @@ export default function ResultPanel({ triage, busy, onApprove }) {
       </div>
 
       <Walkthrough triage={triage} />
+
+
+      <SlackInteractiveCard
+        triage={triage}
+        busy={slackBusy}
+        onAction={onSlackAction}
+      />
 
       <div className="approve-row">
         {triage.draft_pr ? (
@@ -249,5 +256,87 @@ function Walkthrough({ triage }) {
         )}
       </li>
     </ol>
+  );
+}
+
+function SlackInteractiveCard({ triage, busy, onAction }) {
+  const repoFull = [triage.owner, triage.repo].filter(Boolean).join("/") || "repository";
+  const decision = triage.decision || (triage.draft_pr ? "approved" : null);
+  const actor = triage.decision_actor ? String(triage.decision_actor).replace(/^slack:/, "@") : "@you";
+  const reasons = triage.decision_reasons || [];
+  const injectionBlocked = (triage.injection_rules || []).length > 0;
+
+  return (
+    <div className="slack-preview-wrap" aria-label="Interactive Slack Triage Card Preview">
+      <div className="slack-preview-head">
+        <span className="slack-preview-label">Interactive Slack Triage Card</span>
+        <span className="muted">Runs the exact same OPA fail-closed gate &amp; signed approval token as a real Slack button click</span>
+      </div>
+
+      <div className="slack-card">
+        <div className="slack-card-bot">
+          <span className="slack-bot-avatar" aria-hidden="true">G</span>
+          <strong>GuardOps</strong>
+          <span className="slack-app-tag">APP</span>
+          <span className="muted">just now</span>
+        </div>
+
+        <div className="slack-card-body">
+          <p className="slack-card-title">GuardOps CI Triage — <code>{repoFull}</code></p>
+          <div className="slack-fields">
+            <div><span>Branch</span><code>{triage.branch}</code></div>
+            <div><span>Category</span><code>{triage.root_cause.category}</code></div>
+            <div><span>Sandbox</span><strong>{injectionBlocked ? "Blocked (injection)" : triage.sandbox.passed ? "Passed" : "Not verified"}</strong></div>
+            <div><span>Triage ID</span><code>{String(triage.id || "").slice(0, 12)}</code></div>
+          </div>
+          <p className="slack-root-cause">
+            <strong>Root Cause (scrubbed):</strong> {triage.root_cause.summary}
+          </p>
+
+          {decision === "approved" && triage.draft_pr ? (
+            <div className="slack-outcome approved">
+              <p className="slack-outcome-title">
+                Approved via Slack by <strong>{actor}</strong>
+              </p>
+              <DraftPrResult draft={triage.draft_pr} compact />
+            </div>
+          ) : decision === "rejected" ? (
+            <div className="slack-outcome rejected">
+              <p className="slack-outcome-title">
+                Rejected via Slack by <strong>{actor}</strong> — no PR opened
+              </p>
+            </div>
+          ) : decision === "denied" ? (
+            <div className="slack-outcome denied">
+              <p className="slack-outcome-title">
+                Denied by OPA — zero PRs opened
+              </p>
+              {reasons.length ? (
+                <p className="muted">Reasons: <code>{reasons.join(", ")}</code></p>
+              ) : null}
+            </div>
+          ) : (
+            <div className="slack-actions">
+              <button
+                type="button"
+                className="slack-btn slack-btn-approve"
+                onClick={() => onAction?.("approve")}
+                disabled={busy || !onAction}
+              >
+                {busy ? "Checking OPA…" : "Approve & Open Draft PR"}
+              </button>
+              <button
+                type="button"
+                className="slack-btn slack-btn-reject"
+                onClick={() => onAction?.("reject")}
+                disabled={busy || !onAction}
+              >
+                Reject
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

@@ -159,3 +159,26 @@ In your GitHub repository -> **Settings -> Webhooks -> Add webhook**:
 - **Content type:** `application/json`
 - **Secret:** Same value as `GITHUB_WEBHOOK_SECRET`
 - **Events:** Select individual events -> **Workflow runs** (`workflow_run`)
+
+## One-Click GitHub App, Add-to-Slack OAuth & Interactive Approve/Reject
+
+Companies do not want to paste manual `GITHUB_TOKEN` or webhook URLs. GuardOps provides one-click OAuth app flows and interactive Slack Block Kit triage cards.
+
+### Endpoints
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/integrations/github/manifest` | Public | Ready-to-use GitHub App Manifest JSON (`workflow_run`, `actions:read`, `contents:write`, `pull_requests:write`, `metadata:read`). |
+| `GET` | `/api/integrations/github/install` | Public | Redirects (`302`) to `https://github.com/apps/{GITHUB_APP_SLUG}/installations/new?state=<signed>` when configured, or returns setup JSON. |
+| `GET` | `/api/integrations/github/callback` | Signed `state` (optional) | Saves connected GitHub App installation in `app_installations` and redirects to `/app?installed=github`. |
+| `GET` | `/api/integrations/slack/install` | Public | Redirects (`302`) to Slack OAuth v2 (`chat:write,incoming-webhook`) with signed `state` when configured, or returns setup JSON. |
+| `GET` | `/api/integrations/slack/callback` | Signed `state` (required) | Exchanges `code` via `https://slack.com/api/oauth.v2.access`, stores workspace metadata without exposing raw tokens, and redirects to `/app?installed=slack`. |
+| `POST` | `/api/integrations/slack/actions` | Slack HMAC-SHA256 + 5-min replay check | Handles Slack Block Kit button clicks (`guardops_approve_pr` / `guardops_reject_pr`). Fails closed with HTTP `503` when `SLACK_SIGNING_SECRET` is unset. |
+| `GET` | `/api/integrations/status` | Session cookie | Returns GitHub App & Slack App configuration status and connected installations (no raw tokens). |
+| `POST` | `/api/integrations/slack/simulate-action` | Session + CSRF | Runs the exact same `handle_slack_action` (real OPA gate + signed approval token + audit row) from the dashboard's Interactive Slack Card preview. |
+
+### Slack Interactivity Security
+
+- **Signature & replay protection:** Verifies `X-Slack-Request-Timestamp` (rejects missing, non-numeric, or `>300s` drift with HTTP `401`) and `X-Slack-Signature` (`v0=` + HMAC-SHA256 over `v0:{timestamp}:{raw_body}`) with `hmac.compare_digest`.
+- **Fail-closed:** Returns HTTP `503` (`slack_signing_secret_not_configured`) whenever `SLACK_SIGNING_SECRET` is unset.
+- **OPA gate on every Slack approval:** Clicking **Approve & Open Draft PR** re-evaluates OPA fail-closed and mints a signed approval token before calling `GitHubTools.create_draft_pr`. Injection-tainted or unverified triages are denied with zero PRs opened; clicking **Reject** records the actor and opens zero PRs.
