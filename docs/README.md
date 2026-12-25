@@ -77,3 +77,4 @@ The FDE submission pack lives in [`submission_pack/`](../submission_pack/).
 - [AGENTS.md](../AGENTS.md): the machine-readable safety contract the critic and sandbox read.
 - [`policy/guardops.rego`](../policy/guardops.rego) and [`policy/guardops_test.rego`](../policy/guardops_test.rego): the OPA policy and its tests.
 - [`.env.example`](../.env.example): every configuration variable with a comment.
+- [poc/guardrails-flaky-verify-roi-poc.md](poc/guardrails-flaky-verify-roi-poc.md): synthetic 10-case POC for cost/budget guardrails, circuit breaker, flaky quarantine, Pre-PR verification, ROI metrics, and GitLab/Sentry/Alertmanager webhooks.

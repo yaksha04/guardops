@@ -84,3 +84,5 @@ The triage actor runs offline (heuristic mode, no LLM key), so the POC is reprod
 ## Tests
 
 `tests/test_poc_runner.py` runs the script in offline mode and checks all nine steps, the 500 then 200 Slack retry with an identical payload, and that the synthetic secret values never appear in the report.
+
+- [guardrails-flaky-verify-roi-poc.md](guardrails-flaky-verify-roi-poc.md): 10-case synthetic POC (`scripts/run_guardrails_poc.py`) for cost/budget guardrails, circuit breaker, flaky test quarantine, Pre-PR verification (`Before: FAIL -> After: PASS`), ROI/MTTR tracking, and GitLab CI / Sentry / Prometheus Alertmanager webhooks.
