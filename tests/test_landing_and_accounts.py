@@ -31,9 +31,15 @@ def test_dashboard_source_has_a_public_landing_page() -> None:
     app = (SRC / "App.jsx").read_text(encoding="utf-8")
     assert "LandingPage" in app
     assert "Sign in" in landing
-    # The landing page is deliberately minimal: a short explanation and Sign in.
-    assert "draft pull request" in landing
-    assert "How it works" not in landing
+    # The landing page is the approved kinetic, layman-friendly design with little text.
+    assert "Your build broke." in landing and "GuardOps fixes it safely." in landing
+    assert "How it works" in landing
+    for label in ("Before & After", "Plugins & MCP", "Results", "Auto-play:"):
+        assert label in landing
+    for step in ("Hide Secrets", "Block Tricks", "Find the Cause", "Test in Safe Box", "Safety Gate", "Your Approval"):
+        assert step in landing
+    assert "Create Account" in landing
+    assert "prefers-reduced-motion" in (SRC / "landing.css").read_text(encoding="utf-8")
     assert "glass-grid" not in landing
     assert "FILL AFTER" not in landing
 

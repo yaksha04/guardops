@@ -31,7 +31,8 @@ export default function App() {
     if (currentPath() !== next) {
       window.history[replace ? "replaceState" : "pushState"]({}, "", next);
     }
-    setPath(next);
+    // Keep any query string (e.g. ?mode=new) in the URL but route on the path only.
+    setPath(next.split("?")[0].replace(/\/+$/, "") || "/");
     window.scrollTo(0, 0);
   }, []);
 
@@ -69,6 +70,7 @@ export default function App() {
     }
     return (
       <LoginView
+        initialMode={new URLSearchParams(window.location.search).get("mode") === "new" ? "new" : "existing"}
         onLogin={(next) => { setSession(next); go(APP, true); }}
         onBack={() => go(LANDING)}
       />
@@ -80,6 +82,7 @@ export default function App() {
       signedIn={signedIn}
       user={session?.user || ""}
       onSignIn={() => go(SIGNIN)}
+      onCreateAccount={() => go(`${SIGNIN}?mode=new`)}
       onOpenApp={() => go(APP)}
     />
   );
