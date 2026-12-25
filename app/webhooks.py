@@ -144,6 +144,7 @@ def build_slack_alert(
     triage_id = str(triage.get("id", ""))
     root = triage.get("root_cause") or {}
     sandbox = triage.get("sandbox") or {}
+    verification = triage.get("verification") or {}
     injection_rules = triage.get("injection_rules") or []
 
     base_url = settings.guardops_public_url.rstrip("/")
@@ -164,6 +165,7 @@ def build_slack_alert(
         f"Workflow: *{workflow_name}* (run `{run_id}`)",
         f"Status: {status_line}",
         f"Root cause ({root.get('category', 'unknown')}): {summary_line}",
+        f"Pre-PR Verification: {verification.get('summary') or ('Before: FAIL -> After: PASS' if sandbox.get('passed') else 'Before: FAIL -> After: FAIL')}",
         f"Review & Approve in GuardOps: {review_url}",
         "No PR was opened automatically. Human approval + OPA policy check required.",
     ]

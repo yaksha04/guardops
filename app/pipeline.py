@@ -22,7 +22,9 @@ from app.opa_client import OpaClient, OpaDecision
 from app.safety import ContractError, load_contract
 from app.sandbox.verifier import PatchError, SandboxResult, apply_unified_diff, verify_fix
 from app.scrubber import redact_secrets, scrub_log, strip_controls
+from app.guardrails import calculate_token_cost, evaluate_guardrails, normalize_failure_signature
 from app.telemetry import TelemetryStore
+from app.verification import verify_patch_pre_pr
 from app.tools.broker import ActorContext, ToolBroker
 from mcp_servers.github_readonly.tools import GitHubTools
 
@@ -50,6 +52,7 @@ def run_triage(
     model_slot: str = "v2",
     workspace_id: str | None = None,
     workspace_policy: dict | None = None,
+    source: str = "dashboard",
 ) -> dict:
     """Run the pipeline and persist the outcome. Raises ValueError on an empty or huge log."""
     if not logs.strip():
@@ -95,6 +98,40 @@ def run_triage(
         line_map=scrub.line_map if scrub.windowed else None,
     )
     sandbox = _sandbox(result.remediation, clean_workspace, root_cause, critic.verified, settings, contract)
+    verification = verify_patch_pre_pr(
+        result.remediation.patch_unified_diff,
+        clean_workspace,
+        root_cause=root_cause.model_dump(),
+        sandbox_passed=sandbox.passed if sandbox.ran else None,
+    )
+    repo_full = f"{owner}/{repo}".strip("/")
+    sig_info = normalize_failure_signature(scrub.text, repo=repo_full)
+    token_cost = calculate_token_cost(
+        result.model or result.mode,
+        result.prompt_tokens,
+        result.completion_tokens,
+        price_input_per_mtok=settings.price_input_per_mtok,
+        price_output_per_mtok=settings.price_output_per_mtok,
+    )
+    guardrail_eval = evaluate_guardrails(
+        store,
+        workspace_id,
+        signature=sig_info["signature"],
+        repo=repo_full,
+        test_name=sig_info["test_name"],
+        sample_error=sig_info["sample_error"],
+        estimated_cost_usd=token_cost,
+        record_observation=bool(workspace_id),
+    )
+    if guardrail_eval["flaky_suppressed"]:
+        store.write_audit(
+            action="flaky_suppressed",
+            allow=False,
+            reasons=["flaky_suppressed"],
+            redacted_input={"signature": sig_info["signature"], "repo": repo_full, "test_name": sig_info["test_name"]},
+            triage_id=triage_id,
+            workspace_id=workspace_id,
+        )
     base = _policy_base(
         root_cause,
         result.remediation,
@@ -103,6 +140,7 @@ def run_triage(
         target_branch=ctx.branch,
         workspace_id=workspace_id,
         workspace_policy=workspace_policy,
+        guardrails=guardrail_eval["opa_guardrails"] if workspace_id else None,
     )
     current = _decisions(opa, base, human_approved, triage_id, workspace_id=workspace_id)
     if_approved = current if human_approved else _decisions(opa, base, True, triage_id, workspace_id=workspace_id)
@@ -110,11 +148,27 @@ def run_triage(
     store.record_event(
         "triage",
         latency_ms=int(duration * 1000),
+        tokens_in=result.prompt_tokens or None,
+        tokens_out=result.completion_tokens or None,
         triage_duration_sec=duration,
         error_count=0,
-        cost_usd=None,
+        cost_usd=token_cost if (result.prompt_tokens or result.completion_tokens) else None,
         detail=result.mode,
     )
+    if workspace_id:
+        store.record_triage_outcome(
+            triage_id,
+            workspace_id=workspace_id,
+            repo=repo_full,
+            branch=ctx.branch,
+            source=source,
+            status="proposed",
+            flaky_suppressed=bool(guardrail_eval["flaky_suppressed"]),
+            prompt_tokens=result.prompt_tokens,
+            completion_tokens=result.completion_tokens,
+            total_tokens=result.total_tokens,
+            cost_usd=token_cost,
+        )
     payload = {
         "id": triage_id,
         "workspace_id": workspace_id,
@@ -156,6 +210,27 @@ def run_triage(
         "remediation": result.remediation.model_dump(),
         "critic": {"verified": critic.verified, "findings": list(critic.findings)},
         "sandbox": _sandbox_dict(sandbox),
+        "verification": verification,
+        "usage": {
+            "prompt_tokens": result.prompt_tokens,
+            "completion_tokens": result.completion_tokens,
+            "total_tokens": result.total_tokens,
+            "cost_usd": token_cost,
+            "model": result.model or result.mode,
+        },
+        "flaky": {
+            "signature": sig_info["signature"],
+            "test_name": sig_info["test_name"],
+            "sample_error": sig_info["sample_error"],
+            "flaky_suppressed": bool(guardrail_eval["flaky_suppressed"]),
+            "occurrences": int((guardrail_eval.get("flaky") or {}).get("occurrences", 1)),
+        },
+        "guardrails": {
+            "budget_exceeded": bool(guardrail_eval["budget_exceeded"]),
+            "circuit_breaker_open": bool(guardrail_eval["circuit_breaker_open"]),
+            "flaky_suppressed": bool(guardrail_eval["flaky_suppressed"]),
+            "reasons": list(guardrail_eval["reasons"]),
+        },
         "policy": current,
         "policy_if_approved": if_approved,
         "duration_sec": duration,
@@ -186,6 +261,11 @@ def open_draft_pr(
         ws = store.get_workspace(str(eff_ws_id))
         if ws is not None:
             eff_policy = ws.get("policy")
+    recheck_guardrails = None
+    if eff_ws_id:
+        flaky_sig = (stored.get("flaky") or {}).get("signature")
+        gr = evaluate_guardrails(store, str(eff_ws_id), signature=flaky_sig)
+        recheck_guardrails = gr["opa_guardrails"]
     decision, root, fix, sandbox = _recheck(
         stored,
         opa,
@@ -193,6 +273,7 @@ def open_draft_pr(
         triage_id,
         workspace_id=str(eff_ws_id) if eff_ws_id else None,
         workspace_policy=eff_policy,
+        guardrails=recheck_guardrails,
     )
     if not decision.allow:
         stored["policy_if_approved"] = {
@@ -240,6 +321,8 @@ def open_draft_pr(
     )
     stored["draft_pr"] = pull
     store.save_triage(triage_id, stored)
+    if eff_ws_id:
+        store.update_triage_outcome_status(triage_id, "approved")
     return {"ok": True, "pull_request": pull, "triage": stored}
 
 
@@ -296,6 +379,7 @@ def _recheck(
     *,
     workspace_id: str | None = None,
     workspace_policy: dict | None = None,
+    guardrails: dict | None = None,
 ):
     root = RootCause.model_validate(stored["root_cause"])
     fix = Remediation.model_validate(stored["remediation"])
@@ -319,6 +403,7 @@ def _recheck(
         target_branch=str(stored.get("branch") or ""),
         workspace_id=workspace_id,
         workspace_policy=workspace_policy,
+        guardrails=guardrails,
     )
     decision = opa.authorize(
         {**base, "action": "create_draft_pr", "human_approved": True},
@@ -351,6 +436,7 @@ def _policy_base(
     target_branch: str = "",
     workspace_id: str | None = None,
     workspace_policy: dict | None = None,
+    guardrails: dict | None = None,
 ) -> dict:
     doc: dict = {
         "human_approved": False,
@@ -366,6 +452,8 @@ def _policy_base(
         doc["workspace_id"] = workspace_id
     if workspace_policy is not None:
         doc["workspace_policy"] = workspace_policy
+    if guardrails is not None:
+        doc["guardrails"] = guardrails
     return doc
 
 
