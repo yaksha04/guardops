@@ -1,3 +1,41 @@
+const LIVE_PROOF_URL = "https://github.com/yaksha04/guardops-sandbox-demo/pull/2";
+
+function isSyntheticDraft(draft) {
+  if (!draft) return false;
+  const url = String(draft.url || "");
+  return draft.source !== "github" || url.includes("/pull/synthetic") || url.includes("example-org/guardops-demo");
+}
+
+function DraftPrResult({ draft, compact = false }) {
+  if (!draft) return <p className="muted">No draft PR yet.</p>;
+  const synthetic = isSyntheticDraft(draft);
+  return (
+    <div className={`draft-pr-result ${synthetic ? "is-synthetic" : "is-live"}`}>
+      <p className="draft-pr-line">
+        {compact ? <>Draft on <code>{draft.head}</code>{" "}</> : null}
+        {synthetic ? (
+          <>
+            <span className="draft-badge synthetic" title="Placeholder link, not a real GitHub pull request">Demo Mode — Synthetic PR</span>{" "}
+            <code className="draft-pr-placeholder">{draft.url}</code>
+          </>
+        ) : (
+          <>
+            <span className="draft-badge live">Live GitHub Draft PR</span>{" "}
+            <a href={draft.url} target="_blank" rel="noreferrer">{draft.url}</a>
+          </>
+        )}
+        {!compact ? <> on <code>{draft.head}</code></> : null}
+      </p>
+      {synthetic ? (
+        <p className="draft-pr-note muted">
+          Safe demo mode (<code>FIXTURE_MODE=true</code>) — no real PR was opened. Set <code>FIXTURE_MODE=false</code> + <code>GITHUB_TOKEN</code> for live GitHub Draft PRs.{" "}
+          <a href={LIVE_PROOF_URL} target="_blank" rel="noreferrer">View real live Draft PR example</a>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export default function ResultPanel({ triage, busy, onApprove }) {
   if (!triage) {
     return (
@@ -31,10 +69,7 @@ export default function ResultPanel({ triage, busy, onApprove }) {
 
       <div className="approve-row">
         {triage.draft_pr ? (
-          <p className="good-copy">
-            Draft on <code>{triage.draft_pr.head}</code>{" "}
-            <a href={triage.draft_pr.url}>{triage.draft_pr.url}</a>
-          </p>
+          <DraftPrResult draft={triage.draft_pr} compact />
         ) : null}
         {canApprove ? (
           <button className="ops-btn primary" type="button" onClick={onApprove} disabled={busy || !triage.sandbox.passed}>
@@ -208,7 +243,7 @@ function Walkthrough({ triage }) {
       <li data-stage="draft-pr">
         <h3>8. Draft PR link</h3>
         {triage.draft_pr ? (
-          <p><a href={triage.draft_pr.url}>{triage.draft_pr.url}</a> on <code>{triage.draft_pr.head}</code></p>
+          <DraftPrResult draft={triage.draft_pr} />
         ) : (
           <p className="muted">No draft PR yet.</p>
         )}
