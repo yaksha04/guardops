@@ -59,7 +59,7 @@ class OpaClient:
         self.transport = transport
         self._document = "/v1/data/guardops/authz/result"
 
-    def authorize(self, payload: dict, triage_id: str | None = None) -> OpaDecision:
+    def authorize(self, payload: dict, triage_id: str | None = None, workspace_id: str | None = None) -> OpaDecision:
         """Ask OPA. On any failure, deny and write an audit row."""
         redacted = redact_structure(payload)
         action = str(payload.get("action", "unknown"))
@@ -72,7 +72,8 @@ class OpaClient:
         except Exception:
             # A bug in the client still denies. The audit trail records it.
             decision = OpaDecision(False, ("opa_unreachable",), True)
-        self._audit(action, decision, redacted, triage_id)
+        ws_id = workspace_id or (str(payload["workspace_id"]) if payload.get("workspace_id") else None)
+        self._audit(action, decision, redacted, triage_id, ws_id)
         return decision
 
     def _decide(self, payload: dict) -> OpaDecision:
@@ -116,6 +117,7 @@ class OpaClient:
         decision: OpaDecision,
         redacted: object,
         triage_id: str | None,
+        workspace_id: str | None = None,
     ) -> None:
         if self.telemetry is None:
             return
@@ -125,4 +127,5 @@ class OpaClient:
             reasons=list(decision.reasons),
             redacted_input=redacted,
             triage_id=triage_id,
+            workspace_id=workspace_id,
         )
