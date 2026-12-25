@@ -165,6 +165,72 @@ class TelemetryStore:
                     workspace_id TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS workspace_guardrails (
+                    workspace_id TEXT PRIMARY KEY,
+                    daily_triage_limit INTEGER NOT NULL DEFAULT 50,
+                    daily_cost_cap_usd REAL NOT NULL DEFAULT 0.0,
+                    enforce_free_tier_only INTEGER NOT NULL DEFAULT 1,
+                    circuit_breaker_max_failures INTEGER NOT NULL DEFAULT 5,
+                    circuit_breaker_window_sec INTEGER NOT NULL DEFAULT 600,
+                    circuit_breaker_open INTEGER NOT NULL DEFAULT 0,
+                    circuit_breaker_reason TEXT NOT NULL DEFAULT '',
+                    circuit_breaker_tripped_at TEXT NOT NULL DEFAULT '',
+                    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS flaky_tests (
+                    id INTEGER PRIMARY KEY,
+                    workspace_id TEXT NOT NULL,
+                    signature TEXT NOT NULL,
+                    repo TEXT NOT NULL DEFAULT '',
+                    test_name TEXT NOT NULL DEFAULT '',
+                    sample_error TEXT NOT NULL DEFAULT '',
+                    occurrences INTEGER NOT NULL DEFAULT 1,
+                    pass_count INTEGER NOT NULL DEFAULT 0,
+                    fail_count INTEGER NOT NULL DEFAULT 1,
+                    last_status TEXT NOT NULL DEFAULT 'fail',
+                    oscillations INTEGER NOT NULL DEFAULT 0,
+                    quarantined INTEGER NOT NULL DEFAULT 0,
+                    quarantined_by TEXT NOT NULL DEFAULT '',
+                    quarantined_at TEXT NOT NULL DEFAULT '',
+                    first_seen_at TEXT NOT NULL,
+                    last_seen_at TEXT NOT NULL,
+                    UNIQUE(workspace_id, signature)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_flaky_ws ON flaky_tests(workspace_id);
+
+                CREATE TABLE IF NOT EXISTS flaky_occurrences (
+                    id INTEGER PRIMARY KEY,
+                    workspace_id TEXT NOT NULL,
+                    signature TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_flaky_occ_ws_sig ON flaky_occurrences(workspace_id, signature, created_at);
+
+                CREATE TABLE IF NOT EXISTS triage_outcomes (
+                    triage_id TEXT PRIMARY KEY,
+                    workspace_id TEXT NOT NULL,
+                    repo TEXT NOT NULL DEFAULT '',
+                    branch TEXT NOT NULL DEFAULT '',
+                    source TEXT NOT NULL DEFAULT 'dashboard',
+                    status TEXT NOT NULL DEFAULT 'proposed',
+                    flaky_suppressed INTEGER NOT NULL DEFAULT 0,
+                    prompt_tokens INTEGER NOT NULL DEFAULT 0,
+                    completion_tokens INTEGER NOT NULL DEFAULT 0,
+                    total_tokens INTEGER NOT NULL DEFAULT 0,
+                    cost_usd REAL NOT NULL DEFAULT 0.0,
+                    mttr_seconds REAL,
+                    created_at TEXT NOT NULL,
+                    resolved_at TEXT NOT NULL DEFAULT '',
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_outcomes_ws ON triage_outcomes(workspace_id, created_at);
+                CREATE INDEX IF NOT EXISTS idx_outcomes_repo ON triage_outcomes(repo, status);
                 """
             )
             cols = {row["name"] for row in conn.execute("PRAGMA table_info(audit_events)").fetchall()}
@@ -755,4 +821,604 @@ class TelemetryStore:
                 "key_hint": row["byok_key_hint"],
             },
             "_byok_key_enc": row["byok_key_enc"],
+        }
+
+    # ------------------------------------------------------------------
+    # Guardrails (budget caps + circuit breaker)
+    # ------------------------------------------------------------------
+
+    def get_workspace_guardrails(self, workspace_id: str) -> dict:
+        ws_id = workspace_id or "default"
+        now = _utc_now()
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM workspace_guardrails WHERE workspace_id = ?",
+                (ws_id,),
+            ).fetchone()
+            if row is None:
+                conn.execute(
+                    """
+                    INSERT INTO workspace_guardrails (workspace_id, updated_at)
+                    VALUES (?, ?)
+                    """,
+                    (ws_id, now),
+                )
+                row = conn.execute(
+                    "SELECT * FROM workspace_guardrails WHERE workspace_id = ?",
+                    (ws_id,),
+                ).fetchone()
+        return self._guardrails_row_to_dict(row)
+
+    def update_workspace_guardrails(
+        self,
+        workspace_id: str,
+        *,
+        daily_triage_limit: int | None = None,
+        daily_cost_cap_usd: float | None = None,
+        enforce_free_tier_only: bool | None = None,
+        circuit_breaker_max_failures: int | None = None,
+        circuit_breaker_window_sec: int | None = None,
+    ) -> dict:
+        current = self.get_workspace_guardrails(workspace_id)
+        now = _utc_now()
+        next_limit = current["daily_triage_limit"] if daily_triage_limit is None else int(daily_triage_limit)
+        next_cap = current["daily_cost_cap_usd"] if daily_cost_cap_usd is None else float(daily_cost_cap_usd)
+        next_free = current["enforce_free_tier_only"] if enforce_free_tier_only is None else bool(enforce_free_tier_only)
+        next_max_fail = (
+            current["circuit_breaker_max_failures"]
+            if circuit_breaker_max_failures is None
+            else int(circuit_breaker_max_failures)
+        )
+        next_win = (
+            current["circuit_breaker_window_sec"]
+            if circuit_breaker_window_sec is None
+            else int(circuit_breaker_window_sec)
+        )
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE workspace_guardrails
+                SET daily_triage_limit = ?, daily_cost_cap_usd = ?, enforce_free_tier_only = ?,
+                    circuit_breaker_max_failures = ?, circuit_breaker_window_sec = ?, updated_at = ?
+                WHERE workspace_id = ?
+                """,
+                (next_limit, next_cap, int(next_free), next_max_fail, next_win, now, workspace_id or "default"),
+            )
+            row = conn.execute(
+                "SELECT * FROM workspace_guardrails WHERE workspace_id = ?",
+                (workspace_id or "default",),
+            ).fetchone()
+        return self._guardrails_row_to_dict(row)
+
+    def trip_circuit_breaker(self, workspace_id: str, reason: str) -> dict:
+        ws_id = workspace_id or "default"
+        self.get_workspace_guardrails(ws_id)
+        now = _utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE workspace_guardrails
+                SET circuit_breaker_open = 1, circuit_breaker_reason = ?,
+                    circuit_breaker_tripped_at = ?, updated_at = ?
+                WHERE workspace_id = ?
+                """,
+                (reason[:240], now, now, ws_id),
+            )
+            row = conn.execute(
+                "SELECT * FROM workspace_guardrails WHERE workspace_id = ?",
+                (ws_id,),
+            ).fetchone()
+        return self._guardrails_row_to_dict(row)
+
+    def reset_circuit_breaker(self, workspace_id: str) -> dict:
+        ws_id = workspace_id or "default"
+        self.get_workspace_guardrails(ws_id)
+        now = _utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE workspace_guardrails
+                SET circuit_breaker_open = 0, circuit_breaker_reason = '',
+                    circuit_breaker_tripped_at = '', consecutive_failures = 0, updated_at = ?
+                WHERE workspace_id = ?
+                """,
+                (now, ws_id),
+            )
+            conn.execute("DELETE FROM flaky_occurrences WHERE workspace_id = ?", (ws_id,))
+            row = conn.execute(
+                "SELECT * FROM workspace_guardrails WHERE workspace_id = ?",
+                (ws_id,),
+            ).fetchone()
+        return self._guardrails_row_to_dict(row)
+
+    def record_guardrail_failure(self, workspace_id: str, reason: str = "consecutive_failures") -> dict:
+        ws_id = workspace_id or "default"
+        current = self.get_workspace_guardrails(ws_id)
+        now = _utc_now()
+        new_count = int(current["consecutive_failures"]) + 1
+        should_trip = new_count >= int(current["circuit_breaker_max_failures"])
+        with self._connect() as conn:
+            if should_trip:
+                conn.execute(
+                    """
+                    UPDATE workspace_guardrails
+                    SET consecutive_failures = ?, circuit_breaker_open = 1,
+                        circuit_breaker_reason = ?, circuit_breaker_tripped_at = ?, updated_at = ?
+                    WHERE workspace_id = ?
+                    """,
+                    (new_count, reason[:240], now, now, ws_id),
+                )
+            else:
+                conn.execute(
+                    """
+                    UPDATE workspace_guardrails
+                    SET consecutive_failures = ?, updated_at = ?
+                    WHERE workspace_id = ?
+                    """,
+                    (new_count, now, ws_id),
+                )
+            row = conn.execute(
+                "SELECT * FROM workspace_guardrails WHERE workspace_id = ?",
+                (ws_id,),
+            ).fetchone()
+        return self._guardrails_row_to_dict(row)
+
+    def reset_consecutive_failures(self, workspace_id: str) -> None:
+        ws_id = workspace_id or "default"
+        self.get_workspace_guardrails(ws_id)
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE workspace_guardrails SET consecutive_failures = 0, updated_at = ? WHERE workspace_id = ?",
+                (_utc_now(), ws_id),
+            )
+
+    def daily_workspace_usage(self, workspace_id: str, day_prefix: str | None = None) -> dict:
+        ws_id = workspace_id or "default"
+        prefix = day_prefix or _utc_now()[:10]
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS triage_count,
+                    COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
+                    COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
+                    COALESCE(SUM(total_tokens), 0) AS total_tokens,
+                    COALESCE(SUM(cost_usd), 0.0) AS cost_usd
+                FROM triage_outcomes
+                WHERE workspace_id = ? AND created_at LIKE ?
+                """,
+                (ws_id, f"{prefix}%"),
+            ).fetchone()
+        return {
+            "day": prefix,
+            "triage_count": int(row["triage_count"]) if row else 0,
+            "prompt_tokens": int(row["prompt_tokens"]) if row else 0,
+            "completion_tokens": int(row["completion_tokens"]) if row else 0,
+            "total_tokens": int(row["total_tokens"]) if row else 0,
+            "cost_usd": round(float(row["cost_usd"]), 6) if row else 0.0,
+        }
+
+    @staticmethod
+    def _guardrails_row_to_dict(row: sqlite3.Row) -> dict:
+        return {
+            "workspace_id": row["workspace_id"],
+            "daily_triage_limit": int(row["daily_triage_limit"]),
+            "daily_cost_cap_usd": float(row["daily_cost_cap_usd"]),
+            "enforce_free_tier_only": bool(row["enforce_free_tier_only"]),
+            "circuit_breaker_max_failures": int(row["circuit_breaker_max_failures"]),
+            "circuit_breaker_window_sec": int(row["circuit_breaker_window_sec"]),
+            "circuit_breaker_open": bool(row["circuit_breaker_open"]),
+            "circuit_breaker_reason": row["circuit_breaker_reason"],
+            "circuit_breaker_tripped_at": row["circuit_breaker_tripped_at"],
+            "consecutive_failures": int(row["consecutive_failures"]),
+            "updated_at": row["updated_at"],
+        }
+
+    # ------------------------------------------------------------------
+    # Flaky test detector & quarantine
+    # ------------------------------------------------------------------
+
+    def record_flaky_observation(
+        self,
+        workspace_id: str,
+        signature: str,
+        *,
+        repo: str = "",
+        test_name: str = "",
+        sample_error: str = "",
+        status: str = "fail",
+        window_sec: int = 600,
+    ) -> dict:
+        ws_id = workspace_id or "default"
+        now = _utc_now()
+        cutoff_ts = datetime.now(timezone.utc).timestamp() - max(10, int(window_sec))
+        cutoff = datetime.fromtimestamp(cutoff_ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO flaky_occurrences (workspace_id, signature, created_at) VALUES (?, ?, ?)",
+                (ws_id, signature, now),
+            )
+            recent_row = conn.execute(
+                """
+                SELECT COUNT(*) AS cnt FROM flaky_occurrences
+                WHERE workspace_id = ? AND signature = ? AND created_at >= ?
+                """,
+                (ws_id, signature, cutoff),
+            ).fetchone()
+            recent_count = int(recent_row["cnt"]) if recent_row else 1
+
+            existing = conn.execute(
+                "SELECT * FROM flaky_tests WHERE workspace_id = ? AND signature = ?",
+                (ws_id, signature),
+            ).fetchone()
+            if existing is None:
+                is_pass = status == "pass"
+                conn.execute(
+                    """
+                    INSERT INTO flaky_tests (
+                        workspace_id, signature, repo, test_name, sample_error,
+                        occurrences, pass_count, fail_count, last_status, oscillations,
+                        quarantined, first_seen_at, last_seen_at
+                    ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, 0, 0, ?, ?)
+                    """,
+                    (
+                        ws_id,
+                        signature,
+                        repo[:200],
+                        test_name[:200],
+                        sample_error[:300],
+                        1 if is_pass else 0,
+                        0 if is_pass else 1,
+                        status,
+                        now,
+                        now,
+                    ),
+                )
+            else:
+                oscillations = int(existing["oscillations"]) + (1 if existing["last_status"] != status else 0)
+                pass_count = int(existing["pass_count"]) + (1 if status == "pass" else 0)
+                fail_count = int(existing["fail_count"]) + (0 if status == "pass" else 1)
+                occurrences = int(existing["occurrences"]) + 1
+                conn.execute(
+                    """
+                    UPDATE flaky_tests
+                    SET repo = COALESCE(NULLIF(?, ''), repo),
+                        test_name = COALESCE(NULLIF(?, ''), test_name),
+                        sample_error = COALESCE(NULLIF(?, ''), sample_error),
+                        occurrences = ?, pass_count = ?, fail_count = ?,
+                        last_status = ?, oscillations = ?, last_seen_at = ?
+                    WHERE workspace_id = ? AND signature = ?
+                    """,
+                    (
+                        repo[:200],
+                        test_name[:200],
+                        sample_error[:300],
+                        occurrences,
+                        pass_count,
+                        fail_count,
+                        status,
+                        oscillations,
+                        now,
+                        ws_id,
+                        signature,
+                    ),
+                )
+            row = conn.execute(
+                "SELECT * FROM flaky_tests WHERE workspace_id = ? AND signature = ?",
+                (ws_id, signature),
+            ).fetchone()
+        item = self._flaky_row_to_dict(row)
+        item["recent_window_count"] = recent_count
+        return item
+
+    def get_flaky_signature(self, workspace_id: str, signature: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM flaky_tests WHERE workspace_id = ? AND signature = ?",
+                (workspace_id or "default", signature),
+            ).fetchone()
+        return self._flaky_row_to_dict(row) if row is not None else None
+
+    def list_flaky_tests(self, workspace_id: str, limit: int = 100) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM flaky_tests
+                WHERE workspace_id = ?
+                ORDER BY quarantined DESC, occurrences DESC, last_seen_at DESC
+                LIMIT ?
+                """,
+                (workspace_id or "default", limit),
+            ).fetchall()
+        return [self._flaky_row_to_dict(r) for r in rows]
+
+    def set_flaky_quarantine(
+        self,
+        workspace_id: str,
+        signature: str,
+        *,
+        quarantined: bool,
+        actor: str = "",
+        repo: str = "",
+        test_name: str = "",
+        sample_error: str = "",
+    ) -> dict:
+        ws_id = workspace_id or "default"
+        now = _utc_now()
+        with self._connect() as conn:
+            existing = conn.execute(
+                "SELECT * FROM flaky_tests WHERE workspace_id = ? AND signature = ?",
+                (ws_id, signature),
+            ).fetchone()
+            if existing is None:
+                conn.execute(
+                    """
+                    INSERT INTO flaky_tests (
+                        workspace_id, signature, repo, test_name, sample_error,
+                        occurrences, pass_count, fail_count, last_status, oscillations,
+                        quarantined, quarantined_by, quarantined_at, first_seen_at, last_seen_at
+                    ) VALUES (?, ?, ?, ?, ?, 1, 0, 1, 'fail', 0, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        ws_id,
+                        signature,
+                        repo[:200],
+                        test_name[:200],
+                        sample_error[:300],
+                        int(quarantined),
+                        actor if quarantined else "",
+                        now if quarantined else "",
+                        now,
+                        now,
+                    ),
+                )
+            else:
+                conn.execute(
+                    """
+                    UPDATE flaky_tests
+                    SET quarantined = ?, quarantined_by = ?, quarantined_at = ?,
+                        repo = COALESCE(NULLIF(?, ''), repo),
+                        test_name = COALESCE(NULLIF(?, ''), test_name),
+                        sample_error = COALESCE(NULLIF(?, ''), sample_error),
+                        last_seen_at = ?
+                    WHERE workspace_id = ? AND signature = ?
+                    """,
+                    (
+                        int(quarantined),
+                        actor if quarantined else "",
+                        now if quarantined else "",
+                        repo[:200],
+                        test_name[:200],
+                        sample_error[:300],
+                        now,
+                        ws_id,
+                        signature,
+                    ),
+                )
+            row = conn.execute(
+                "SELECT * FROM flaky_tests WHERE workspace_id = ? AND signature = ?",
+                (ws_id, signature),
+            ).fetchone()
+        return self._flaky_row_to_dict(row)
+
+    @staticmethod
+    def _flaky_row_to_dict(row: sqlite3.Row) -> dict:
+        occurrences = int(row["occurrences"])
+        oscillations = int(row["oscillations"])
+        is_flaky = bool(row["quarantined"]) or oscillations >= 1 or occurrences >= 3
+        return {
+            "signature": row["signature"],
+            "workspace_id": row["workspace_id"],
+            "repo": row["repo"],
+            "test_name": row["test_name"],
+            "sample_error": row["sample_error"],
+            "occurrences": occurrences,
+            "pass_count": int(row["pass_count"]),
+            "fail_count": int(row["fail_count"]),
+            "last_status": row["last_status"],
+            "oscillations": oscillations,
+            "detected_flaky": is_flaky,
+            "quarantined": bool(row["quarantined"]),
+            "quarantined_by": row["quarantined_by"],
+            "quarantined_at": row["quarantined_at"],
+            "first_seen_at": row["first_seen_at"],
+            "last_seen_at": row["last_seen_at"],
+        }
+
+    # ------------------------------------------------------------------
+    # Post-merge outcome & ROI tracking
+    # ------------------------------------------------------------------
+
+    def record_triage_outcome(
+        self,
+        triage_id: str,
+        *,
+        workspace_id: str,
+        repo: str = "",
+        branch: str = "",
+        source: str = "dashboard",
+        status: str = "proposed",
+        flaky_suppressed: bool = False,
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        total_tokens: int = 0,
+        cost_usd: float = 0.0,
+        mttr_seconds: float | None = None,
+    ) -> dict:
+        ws_id = workspace_id or "default"
+        now = _utc_now()
+        tot = int(total_tokens) if total_tokens else int(prompt_tokens) + int(completion_tokens)
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO triage_outcomes (
+                    triage_id, workspace_id, repo, branch, source, status,
+                    flaky_suppressed, prompt_tokens, completion_tokens, total_tokens,
+                    cost_usd, mttr_seconds, created_at, resolved_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(triage_id) DO UPDATE SET
+                    status = excluded.status,
+                    flaky_suppressed = excluded.flaky_suppressed,
+                    prompt_tokens = excluded.prompt_tokens,
+                    completion_tokens = excluded.completion_tokens,
+                    total_tokens = excluded.total_tokens,
+                    cost_usd = excluded.cost_usd,
+                    mttr_seconds = COALESCE(excluded.mttr_seconds, triage_outcomes.mttr_seconds),
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    triage_id,
+                    ws_id,
+                    repo[:200],
+                    branch[:200],
+                    source[:60],
+                    status,
+                    int(flaky_suppressed),
+                    int(prompt_tokens),
+                    int(completion_tokens),
+                    tot,
+                    round(float(cost_usd), 6),
+                    mttr_seconds,
+                    now,
+                    now if status in ("approved", "rejected", "merged", "fix_held", "re_failed") else "",
+                    now,
+                ),
+            )
+            row = conn.execute("SELECT * FROM triage_outcomes WHERE triage_id = ?", (triage_id,)).fetchone()
+        return self._outcome_row_to_dict(row)
+
+    def update_triage_outcome_status(
+        self,
+        triage_id: str,
+        status: str,
+        *,
+        mttr_seconds: float | None = None,
+    ) -> dict | None:
+        now = _utc_now()
+        with self._connect() as conn:
+            existing = conn.execute("SELECT * FROM triage_outcomes WHERE triage_id = ?", (triage_id,)).fetchone()
+            if existing is None:
+                return None
+            eff_mttr = mttr_seconds
+            if eff_mttr is None and status in ("approved", "merged", "fix_held") and existing["mttr_seconds"] is None:
+                try:
+                    created_dt = datetime.strptime(existing["created_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                    eff_mttr = max(1.0, round((datetime.now(timezone.utc) - created_dt).total_seconds(), 2))
+                except ValueError:
+                    eff_mttr = None
+            resolved_at = now if status in ("approved", "rejected", "merged", "fix_held", "re_failed") else existing["resolved_at"]
+            conn.execute(
+                """
+                UPDATE triage_outcomes
+                SET status = ?, mttr_seconds = COALESCE(?, mttr_seconds),
+                    resolved_at = ?, updated_at = ?
+                WHERE triage_id = ?
+                """,
+                (status, eff_mttr, resolved_at, now, triage_id),
+            )
+            row = conn.execute("SELECT * FROM triage_outcomes WHERE triage_id = ?", (triage_id,)).fetchone()
+        return self._outcome_row_to_dict(row) if row is not None else None
+
+    def reconcile_repo_outcomes(
+        self,
+        repo: str,
+        *,
+        conclusion: str,
+        workspace_id: str | None = None,
+    ) -> list[dict]:
+        """Reconcile approved/merged GuardOps triages when main CI finishes."""
+        target_status = "fix_held" if conclusion == "success" else "re_failed"
+        now = _utc_now()
+        updated: list[dict] = []
+        with self._connect() as conn:
+            if workspace_id:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM triage_outcomes
+                    WHERE repo = ? AND workspace_id = ? AND status IN ('approved', 'merged')
+                    """,
+                    (repo, workspace_id),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM triage_outcomes
+                    WHERE repo = ? AND status IN ('approved', 'merged')
+                    """,
+                    (repo,),
+                ).fetchall()
+            for r in rows:
+                conn.execute(
+                    "UPDATE triage_outcomes SET status = ?, resolved_at = ?, updated_at = ? WHERE triage_id = ?",
+                    (target_status, now, now, r["triage_id"]),
+                )
+                refreshed = conn.execute(
+                    "SELECT * FROM triage_outcomes WHERE triage_id = ?",
+                    (r["triage_id"],),
+                ).fetchone()
+                if refreshed is not None:
+                    updated.append(self._outcome_row_to_dict(refreshed))
+        return updated
+
+    def get_workspace_roi(self, workspace_id: str) -> dict:
+        ws_id = workspace_id or "default"
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM triage_outcomes WHERE workspace_id = ?",
+                (ws_id,),
+            ).fetchall()
+        total = len(rows)
+        approved = sum(1 for r in rows if r["status"] in ("approved", "merged", "fix_held", "re_failed"))
+        rejected = sum(1 for r in rows if r["status"] == "rejected")
+        fix_held = sum(1 for r in rows if r["status"] == "fix_held")
+        re_failed = sum(1 for r in rows if r["status"] == "re_failed")
+        flaky_suppressed = sum(1 for r in rows if bool(r["flaky_suppressed"]))
+        decided = approved + rejected
+        acceptance_rate = round((approved / decided) * 100.0, 1) if decided > 0 else 0.0
+        reconciled = fix_held + re_failed
+        fix_held_rate = round((fix_held / reconciled) * 100.0, 1) if reconciled > 0 else 0.0
+        mttrs = [float(r["mttr_seconds"]) for r in rows if r["mttr_seconds"] is not None]
+        avg_mttr = round(sum(mttrs) / len(mttrs), 2) if mttrs else 0.0
+        prompt_tokens = sum(int(r["prompt_tokens"]) for r in rows)
+        completion_tokens = sum(int(r["completion_tokens"]) for r in rows)
+        total_tokens = sum(int(r["total_tokens"]) for r in rows)
+        total_cost = round(sum(float(r["cost_usd"]) for r in rows), 6)
+        # Conservative estimate: 0.35 hrs (21 min) saved per approved triage + 0.15 hrs per flaky suppression
+        hours_saved = round(approved * 0.35 + flaky_suppressed * 0.15, 2)
+        return {
+            "workspace_id": ws_id,
+            "total_triages": total,
+            "approved_count": approved,
+            "rejected_count": rejected,
+            "fix_held_count": fix_held,
+            "re_failed_count": re_failed,
+            "acceptance_rate_pct": acceptance_rate,
+            "fix_held_rate_pct": fix_held_rate,
+            "avg_mttr_seconds": avg_mttr,
+            "flaky_suppressed_count": flaky_suppressed,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": total_tokens,
+            "total_cost_usd": total_cost,
+            "estimated_hours_saved": hours_saved,
+        }
+
+    @staticmethod
+    def _outcome_row_to_dict(row: sqlite3.Row) -> dict:
+        return {
+            "triage_id": row["triage_id"],
+            "workspace_id": row["workspace_id"],
+            "repo": row["repo"],
+            "branch": row["branch"],
+            "source": row["source"],
+            "status": row["status"],
+            "flaky_suppressed": bool(row["flaky_suppressed"]),
+            "prompt_tokens": int(row["prompt_tokens"]),
+            "completion_tokens": int(row["completion_tokens"]),
+            "total_tokens": int(row["total_tokens"]),
+            "cost_usd": float(row["cost_usd"]),
+            "mttr_seconds": float(row["mttr_seconds"]) if row["mttr_seconds"] is not None else None,
+            "created_at": row["created_at"],
+            "resolved_at": row["resolved_at"],
+            "updated_at": row["updated_at"],
         }
