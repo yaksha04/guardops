@@ -18,6 +18,14 @@ GuardOps is an FDE-style assistant for startup DevOps engineers and open-source 
 
 The differentiator is verification. The product does not stop at a diagnosis. It supports 24/7 **CI Auto-Trigger** via HMAC-verified GitHub `workflow_run` webhooks (`POST /api/webhooks/github`), **One-Click Install GitHub App** and **Add to Slack** OAuth flows, and interactive Slack Block Kit **Approve & Open Draft PR / Reject** buttons (`POST /api/integrations/slack/actions`) — automatically scrubbing, triaging, sandbox-verifying fixes, and alerting Slack while keeping every PR behind fail-closed OPA policy and explicit human approval.
 
+## Live Demo & 2-Minute Walkthrough Video
+
+- **Live App (Free Tier):** [https://guardops-yaksha04.onrender.com](https://guardops-yaksha04.onrender.com)
+- **2-Minute HD Demo Video (1280x720, voiceover + captions):** [Watch / Download `guardops-demo.mp4` (Release `demo-v1`)](https://github.com/yaksha04/guardops/releases/download/demo-v1/guardops-demo.mp4) ([Release notes](https://github.com/yaksha04/guardops/releases/tag/demo-v1))
+- **Live Sandbox Draft PR:** [yaksha04/guardops-sandbox-demo#2](https://github.com/yaksha04/guardops-sandbox-demo/pull/2)
+
+Covers the live Render landing page, sign-in & Grafana-style dashboard, CI auto-trigger & multi-source webhooks (GitHub Actions, GitLab CI, Sentry, Alertmanager), secret scrubbing, Pre-PR Verification (`Before: FAIL -> After: PASS`), Flaky Test Quarantine, Visual OPA Policy Builder, Team Workspaces & RBAC, Fernet-encrypted BYOK, Budget Cap & Circuit Breaker, Interactive Slack Approve/Reject card, live Draft PR #2, and CSV/JSON Audit Export.
+
 ## Documentation
 
 ```mermaid
