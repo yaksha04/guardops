@@ -1,49 +1,33 @@
-/* Kinetic landing page: navy, black, and shining silver glassmorphism. */
-.kl {
+/* GuardOps landing page: same calm light-grey palette as the portal and sign-in screen. */
+.glass-page.kl {
   --kl-spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --kl-ink: #f6f9ff;
-  --kl-soft: #c3d1e6;
-  --kl-muted: #a9bcd8;
-  --kl-line: rgba(214, 224, 240, 0.22);
+  --kl-ink: #1F2937;
+  --kl-soft: #374151;
+  --kl-muted: #64748B;
+  --kl-line: #D8DDE6;
+  --kl-card: #FFFFFF;
+  --kl-nested: #F3F5F8;
+  --kl-nested-2: #EAEEF4;
+  --kl-primary: #4338CA;
+  --kl-primary-hover: #3730A3;
+  --kl-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
   --mx: 50vw;
   --my: 30vh;
   position: relative;
   overflow-x: clip;
   padding: 0 1.25rem 2rem;
-  color: var(--kl-ink);
-  background:
-    radial-gradient(ellipse 70% 45% at 50% -5%, rgba(58, 92, 150, 0.38), transparent 70%),
-    radial-gradient(ellipse 50% 40% at 100% 60%, rgba(30, 52, 96, 0.35), transparent 70%),
-    linear-gradient(180deg, #05080f 0%, #070d1c 45%, #03050a 100%);
-  background-attachment: fixed;
+  color: var(--kl-soft);
+  background: #EEF0F4;
+  background-image: none;
+  background-attachment: scroll;
 }
 
-.kl-spotlight {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
-  background: radial-gradient(520px circle at var(--mx) var(--my), rgba(214, 226, 245, 0.11), rgba(150, 180, 225, 0.04) 40%, transparent 70%);
-  transition: opacity 0.4s ease;
-}
+html:has(.kl), body:has(.kl) { background: #EEF0F4; }
 
-.kl-orb {
-  position: fixed;
-  border-radius: 50%;
-  filter: blur(90px);
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.55;
-}
-.kl-orb-a { width: 420px; height: 420px; top: 18%; left: -140px; background: rgba(38, 70, 128, 0.55); animation: kl-drift 18s ease-in-out infinite alternate; }
-.kl-orb-b { width: 380px; height: 380px; bottom: 5%; right: -120px; background: rgba(120, 140, 175, 0.22); animation: kl-drift 22s ease-in-out infinite alternate-reverse; }
+/* Decorative dark-theme glows are switched off on the light canvas. */
+.kl-spotlight, .kl-orb { display: none; }
 
-@keyframes kl-drift {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  to { transform: translate3d(60px, -40px, 0) scale(1.12); }
-}
-
-/* Floating glass navbar */
+/* Navigation bar */
 .kl-nav-wrap {
   position: sticky;
   top: 0.9rem;
@@ -58,19 +42,19 @@
   justify-content: space-between;
   gap: 1rem;
   padding: 0.55rem 0.6rem 0.55rem 1rem;
-  border-radius: 999px;
-  background: linear-gradient(135deg, rgba(22, 32, 54, 0.72), rgba(6, 10, 20, 0.62));
-  border: 1px solid rgba(222, 231, 244, 0.28);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(22px) saturate(150%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border-radius: 14px;
+  background: #FFFFFF;
+  border: 1px solid #D2D7E0;
+  box-shadow: var(--kl-shadow);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   animation: kl-rise 0.9s var(--kl-spring) both;
 }
 .kl-brand {
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
-  color: #f6f9ff;
+  color: #1F2937;
   font-weight: 700;
   font-size: 1.02rem;
   letter-spacing: -0.01em;
@@ -81,15 +65,15 @@
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: 8px;
   font-size: 0.9rem;
-  color: #07101f;
-  background: linear-gradient(145deg, #ffffff 0%, #d5deec 45%, #9fadc3 100%);
-  box-shadow: 0 0 18px rgba(214, 226, 245, 0.35), inset 0 1px 0 #fff;
+  color: #FFFFFF;
+  background: #334155;
+  box-shadow: none;
 }
 .kl-links { display: flex; gap: 0.3rem; }
 .kl-links a {
-  color: #c9d6ea;
+  color: #475569;
   text-decoration: none;
   font-size: 0.9rem;
   font-weight: 500;
@@ -97,7 +81,7 @@
   border-radius: 999px;
   transition: color 0.3s ease, background 0.3s ease;
 }
-.kl-links a:hover, .kl-links a:focus-visible { color: #ffffff; background: rgba(214, 226, 245, 0.1); }
+.kl-links a:hover, .kl-links a:focus-visible { color: #1F2937; background: #EAEEF4; }
 
 /* Buttons */
 .kl-btn {
@@ -115,22 +99,24 @@
 }
 .kl-btn:active { transform: scale(0.97); }
 .kl-btn:focus-visible, .kl-step:focus-visible, .kl-plugin-item:focus-visible, .kl-switch-option:focus-visible, .kl-toggle-play:focus-visible, .kl-links a:focus-visible {
-  outline: 2px solid #dbe6f7;
+  outline: 2px solid #4338CA;
   outline-offset: 3px;
 }
+.kl-btn { border-radius: 10px; }
 .kl-btn-silver {
-  color: #050d1c;
-  background: linear-gradient(180deg, #ffffff 0%, #dfe7f3 55%, #bcc9dd 100%);
-  box-shadow: 0 8px 26px rgba(190, 206, 232, 0.22), inset 0 1px 0 #ffffff;
+  color: #FFFFFF;
+  background: #4338CA;
+  border-color: #4338CA;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
-.kl-btn-silver:hover { transform: translateY(-2px); box-shadow: 0 14px 34px rgba(200, 214, 238, 0.34), inset 0 1px 0 #ffffff; }
+.kl-btn-silver:hover { transform: translateY(-1px); background: #3730A3; border-color: #3730A3; }
 .kl-btn-glass {
-  color: #eef3fb;
-  background: rgba(214, 226, 245, 0.07);
-  border-color: rgba(214, 226, 245, 0.32);
-  backdrop-filter: blur(12px);
+  color: #334155;
+  background: #FFFFFF;
+  border-color: #CBD5E1;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
-.kl-btn-glass:hover { transform: translateY(-2px); background: rgba(214, 226, 245, 0.14); border-color: rgba(230, 238, 250, 0.55); }
+.kl-btn-glass:hover { transform: translateY(-1px); background: #F8FAFC; border-color: #94A3B8; }
 .kl-btn-sm { padding: 0.5rem 1.1rem; font-size: 0.88rem; }
 
 .kl-main { position: relative; z-index: 2; max-width: 1120px; margin: 0 auto; }
@@ -152,17 +138,17 @@
   font-size: 0.74rem;
   font-weight: 600;
   letter-spacing: 0.14em;
-  color: #dbe5f5;
-  background: rgba(214, 226, 245, 0.06);
-  border: 1px solid rgba(214, 226, 245, 0.26);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: #334155;
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  box-shadow: none;
 }
 .kl-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #dfe8f6;
-  box-shadow: 0 0 10px rgba(214, 226, 245, 0.9);
+  background: #4338CA;
+  box-shadow: none;
   animation: kl-pulse 2.4s ease-in-out infinite;
 }
 @keyframes kl-pulse {
@@ -175,15 +161,10 @@
   letter-spacing: -0.04em;
   font-weight: 700;
   max-width: 900px;
-  color: #f6f9ff;
+  color: #1F2937;
 }
-.kl-silver, .kl-metric-value {
-  background: linear-gradient(180deg, #ffffff 0%, #dbe4f2 45%, #93a4bf 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: #e6edf8;
-}
+.kl-silver { color: #4338CA; }
+.kl-metric-value { color: #1F2937; }
 .kl-sub {
   max-width: 640px;
   font-size: clamp(1rem, 1.6vw, 1.2rem);
