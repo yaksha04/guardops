@@ -46,7 +46,7 @@ export default function App() {
 
   if (!ready) {
     return (
-      <main className="glass-page boot">
+      <main className="glass-page boot login-grey">
         <div className="glass-card boot-card">Checking the session</div>
       </main>
     );

@@ -48,7 +48,7 @@ export default function LoginView({ onLogin, onBack, initialMode = "existing" })
   }
 
   return (
-    <div className="glass-page">
+    <div className="glass-page login-grey">
       <div className="glass-shell">
         <header className="glass-nav">
           <button className="glass-brand plain" type="button" onClick={onBack}>
