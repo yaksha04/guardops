@@ -392,3 +392,12 @@ body:has(.login-grey) {
   .ops .ops-content { padding: 24px 18px 48px; }
   .ops .result-head { grid-template-columns: 1fr; }
 }
+
+/* Fixes found in visual review */
+html:has(.ops), html:has(.login-grey) { background: #EEF0F4; }
+.ops .ws-tabs[hidden] { display: none; }
+.ops code { color: #3730A3; background: #EEF2FF; border-radius: 5px; padding: 1px 5px; }
+.ops pre code { background: transparent; padding: 0; color: #1F2937; }
+.ops .ws-chip code { background: transparent; padding: 0; color: #3730A3; }
+.ops .endpoint code { background: transparent; }
+.ops .panel-embedded > .ops-panel-head h2 { font-size: 1.05rem; }

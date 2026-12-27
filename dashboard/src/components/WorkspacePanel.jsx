@@ -17,9 +17,10 @@ const TABS = [
   { id: "audit", label: "Audit Export" },
 ];
 
-export default function WorkspacePanel({ csrf, onWorkspaceChange }) {
+export default function WorkspacePanel({ csrf, onWorkspaceChange, sections = null }) {
+  const shows = (name) => !sections || sections.includes(name);
   const [data, setData] = useState(null);
-  const [tab, setTab] = useState("policy");
+  const [tab, setTab] = useState(sections && sections.length ? sections[0] : "policy");
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -233,9 +234,9 @@ export default function WorkspacePanel({ csrf, onWorkspaceChange }) {
 
   if (!data) {
     return (
-      <section id="workspace" className="ops-panel">
+      <section id="workspace" className={`ops-panel ${sections ? "panel-embedded" : ""}`}>
         <div className="ops-panel-head">
-          <h2>Workspace, Policy Builder (OPA) &amp; BYOK</h2>
+          <h2>{sections ? (sections.includes("policy") ? "Visual Policy Rules" : "Workspace, Team & Keys") : "Workspace, Policy Builder (OPA) & BYOK"}</h2>
           <span className="ops-panel-meta">Loading workspace…</span>
         </div>
       </section>
@@ -243,12 +244,12 @@ export default function WorkspacePanel({ csrf, onWorkspaceChange }) {
   }
 
   return (
-    <section id="workspace" className="ops-panel">
+    <section id="workspace" className={`ops-panel ${sections ? "panel-embedded" : ""}`}>
       <div className="ops-panel-head">
         <div>
-          <h2>Workspace, Policy Builder (OPA) &amp; BYOK</h2>
+          <h2>{sections ? (sections.includes("policy") ? "Visual Policy Rules" : "Workspace, Team & Keys") : "Workspace, Policy Builder (OPA) & BYOK"}</h2>
           <span className="ops-panel-meta">
-            Team RBAC, live fail-closed OPA guardrails, encrypted BYOK keys, and compliance audit export
+            {sections ? (sections.includes("policy") ? "Protected branches and files, minimum confidence, and the generated Rego policy" : "Switch or create workspaces, manage team roles, your encrypted AI key, and audit exports") : "Team RBAC, live fail-closed OPA guardrails, encrypted BYOK keys, and compliance audit export"}
           </span>
         </div>
         <div className="ws-topbar">
@@ -292,8 +293,8 @@ export default function WorkspacePanel({ csrf, onWorkspaceChange }) {
         </form>
       ) : null}
 
-      <div className="ws-tabs" role="tablist">
-        {TABS.map((item) => (
+      <div className="ws-tabs" role="tablist" hidden={Boolean(sections)}>
+        {TABS.filter((item) => shows(item.id)).map((item) => (
           <button
             key={item.id}
             type="button"
@@ -313,7 +314,7 @@ export default function WorkspacePanel({ csrf, onWorkspaceChange }) {
       {notice ? <p className="ops-install-notice">{notice}</p> : null}
       {error ? <p className="alert">{error}</p> : null}
 
-      {tab === "policy" ? (
+      {(sections ? shows("policy") : tab === "policy") ? (
         <div className="ws-tab-body">
           <div className="ws-policy-grid">
             <div className="ws-rule-box">
@@ -453,7 +454,7 @@ export default function WorkspacePanel({ csrf, onWorkspaceChange }) {
         </div>
       ) : null}
 
-      {tab === "team" ? (
+      {(sections ? shows("team") : tab === "team") ? (
         <div className="ws-tab-body">
           <table className="ops-table">
             <thead>
@@ -513,7 +514,7 @@ export default function WorkspacePanel({ csrf, onWorkspaceChange }) {
         </div>
       ) : null}
 
-      {tab === "byok" ? (
+      {(sections ? shows("byok") : tab === "byok") ? (
         <div className="ws-tab-body">
           <div className="ws-byok-status">
             <span>Current LLM Key:</span>
@@ -592,7 +593,7 @@ export default function WorkspacePanel({ csrf, onWorkspaceChange }) {
         </div>
       ) : null}
 
-      {tab === "audit" ? (
+      {(sections ? shows("audit") : tab === "audit") ? (
         <div className="ws-tab-body">
           <p className="muted">
             Download scrubbed compliance audit logs for <strong>{data.workspace.name}</strong> — includes OPA allow/deny decisions, RBAC denials, policy edits, and BYOK metadata changes with zero raw secrets.
