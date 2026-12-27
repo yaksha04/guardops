@@ -73,6 +73,10 @@ export function signup(username, password, confirm) {
   });
 }
 
+export function getRecentTriages() {
+  return request("/api/triages");
+}
+
 export function getTriage(triageId) {
   return request(`/api/triage/${encodeURIComponent(triageId)}`);
 }
