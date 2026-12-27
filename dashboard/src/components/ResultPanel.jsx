@@ -6,7 +6,7 @@ function isSyntheticDraft(draft) {
   return draft.source !== "github" || url.includes("/pull/synthetic") || url.includes("example-org/guardops-demo");
 }
 
-function DraftPrResult({ draft, compact = false }) {
+export function DraftPrResult({ draft, compact = false }) {
   if (!draft) return <p className="muted">No draft PR yet.</p>;
   const synthetic = isSyntheticDraft(draft);
   return (
@@ -36,7 +36,7 @@ function DraftPrResult({ draft, compact = false }) {
   );
 }
 
-export default function ResultPanel({ triage, busy, slackBusy = false, onApprove, onSlackAction }) {
+export default function ResultPanel({ triage, busy, slackBusy = false, onApprove, onSlackAction, showSlack = true, collapseDetails = false, showApprove = true }) {
   if (!triage) {
     return (
       <section className="ops-panel empty-result">
@@ -75,15 +75,24 @@ export default function ResultPanel({ triage, busy, slackBusy = false, onApprove
         </div>
       </div>
 
-      <Walkthrough triage={triage} />
+      {collapseDetails ? (
+        <details className="details-toggle">
+          <summary className="ops-btn">Show technical details (8-step verified walkthrough)</summary>
+          <Walkthrough triage={triage} />
+        </details>
+      ) : (
+        <Walkthrough triage={triage} />
+      )}
 
+      {showSlack ? (
+        <SlackInteractiveCard
+          triage={triage}
+          busy={slackBusy}
+          onAction={onSlackAction}
+        />
+      ) : null}
 
-      <SlackInteractiveCard
-        triage={triage}
-        busy={slackBusy}
-        onAction={onSlackAction}
-      />
-
+      {showApprove ? (
       <div className="approve-row">
         {triage.draft_pr ? (
           <DraftPrResult draft={triage.draft_pr} compact />
@@ -95,6 +104,7 @@ export default function ResultPanel({ triage, busy, slackBusy = false, onApprove
         ) : null}
         {!canApprove && !triage.draft_pr ? <button className="ops-btn primary" type="button" disabled>Draft PR blocked by policy</button> : null}
       </div>
+      ) : null}
     </section>
   );
 }
@@ -269,7 +279,7 @@ function Walkthrough({ triage }) {
   );
 }
 
-function SlackInteractiveCard({ triage, busy, onAction }) {
+export function SlackInteractiveCard({ triage, busy, onAction }) {
   const repoFull = [triage.owner, triage.repo].filter(Boolean).join("/") || "repository";
   const decision = triage.decision || (triage.draft_pr ? "approved" : null);
   const actor = triage.decision_actor ? String(triage.decision_actor).replace(/^slack:/, "@") : "@you";
