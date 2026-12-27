@@ -9,7 +9,10 @@ export const SIGNIN = "/signin";
 export const APP = "/app";
 
 function currentPath() {
-  return window.location.pathname.replace(/\/+$/, "") || "/";
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  // Portal sub-pages (/app/overview, /app/triage, ...) all belong to the signed-in main page.
+  if (path.startsWith(`${APP}/`)) return APP;
+  return path;
 }
 
 export default function App() {
@@ -46,7 +49,7 @@ export default function App() {
 
   if (!ready) {
     return (
-      <main className="glass-page boot">
+      <main className="glass-page boot login-grey">
         <div className="glass-card boot-card">Checking the session</div>
       </main>
     );
