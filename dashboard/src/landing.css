@@ -499,17 +499,24 @@ html:has(.kl), body:has(.kl) { background: #EEF0F4; }
   justify-items: center;
   gap: 0.8rem;
   padding: clamp(2.2rem, 6vw, 3.6rem) 1.5rem;
-  border-radius: 30px;
-  background:
-    radial-gradient(ellipse 60% 80% at 50% 0%, rgba(120, 150, 200, 0.2), transparent 70%),
-    linear-gradient(160deg, rgba(26, 40, 66, 0.7), rgba(5, 8, 16, 0.8));
-  border: 1px solid rgba(214, 226, 245, 0.3);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  border-radius: 16px;
+  background: #FFFFFF;
+  border: 1px solid var(--kl-line);
+  box-shadow: var(--kl-shadow);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .kl-cta p { color: var(--kl-soft); font-size: 1.02rem; }
-.kl-foot { text-align: center; color: #93a6c4; font-size: 0.82rem; padding: 2rem 0 0.5rem; }
+.kl-foot {
+  text-align: center;
+  color: #64748B;
+  font-size: 0.82rem;
+  margin-top: 2rem;
+  padding: 1.25rem 1rem;
+  background: #FAFBFD;
+  border: 1px solid #D8DDE6;
+  border-radius: 12px;
+}
 
 @media (max-width: 960px) {
   .kl-steps { grid-template-columns: repeat(2, 1fr); }
