@@ -117,7 +117,8 @@ def create_app() -> FastAPI:
 
     @app.get("/signin")
     @app.get("/app")
-    def dashboard_route():
+    @app.get("/app/{page}")
+    def dashboard_route(page: str = ""):
         """Client-side routes of the React dashboard. The page itself decides what to show."""
         index = dashboard_dist / "index.html"
         if index.is_file():

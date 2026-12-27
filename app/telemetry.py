@@ -370,6 +370,38 @@ class TelemetryStore:
                 (triage_id, _utc_now(), encoded),
             )
 
+    def recent_triages(self, limit: int = 12) -> list[dict]:
+        """Recent stored triages, newest first, as short summaries for the portal."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, created_at, payload FROM triages ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        items: list[dict] = []
+        for row in rows:
+            try:
+                payload = json.loads(row["payload"])
+            except (TypeError, ValueError):
+                payload = {}
+            root = payload.get("root_cause") or {}
+            draft = payload.get("draft_pr") or None
+            decision = payload.get("decision") or ("approved" if draft else "")
+            items.append(
+                {
+                    "id": row["id"],
+                    "created_at": row["created_at"],
+                    "category": root.get("category") or "Triage",
+                    "summary": root.get("summary") or "",
+                    "branch": payload.get("branch") or "",
+                    "repo": "/".join(x for x in [payload.get("owner"), payload.get("repo")] if x),
+                    "decision": decision,
+                    "has_draft_pr": bool(draft),
+                    "injection_detected": bool(root.get("injection_detected")) or bool(payload.get("injection_rules")),
+                    "verification": (payload.get("verification") or {}).get("status") or "",
+                }
+            )
+        return items
+
     def load_triage(self, triage_id: str) -> dict | None:
         with self._connect() as conn:
             row = conn.execute("SELECT payload FROM triages WHERE id = ?", (triage_id,)).fetchone()

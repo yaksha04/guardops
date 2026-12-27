@@ -137,6 +137,12 @@ def register_api(app: FastAPI) -> None:
             return JSONResponse({"error": str(exc)}, status_code=400)
         return outcome
 
+    @app.get("/api/triages")
+    def recent_triages(request: Request):
+        if _session(request) is None:
+            return JSONResponse({"error": "Sign in required."}, status_code=401)
+        return request.app.state.store.recent_triages(limit=12)
+
     @app.get("/api/triage/{triage_id}")
     def get_triage(request: Request, triage_id: str):
         if _session(request) is None:
