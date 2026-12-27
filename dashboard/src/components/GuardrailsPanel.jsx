@@ -10,8 +10,9 @@ import {
   updateGuardrailsSettings,
 } from "../api.js";
 
-export default function GuardrailsPanel({ csrf, onTriageCreated }) {
-  const [tab, setTab] = useState("budget");
+export default function GuardrailsPanel({ csrf, onTriageCreated, sections = null, showKpis = true }) {
+  const shows = (name) => !sections || sections.includes(name);
+  const [tab, setTab] = useState(sections && sections.length ? sections[0] : "budget");
   const [status, setStatus] = useState(null);
   const [roi, setRoi] = useState(null);
   const [flaky, setFlaky] = useState({ items: [], role: "viewer" });
@@ -138,10 +139,10 @@ export default function GuardrailsPanel({ csrf, onTriageCreated }) {
   }
 
   return (
-    <section id="guardrails" className="ops-panel gr-panel" aria-label="Guardrails, Flaky Tests, ROI & Multi-Source Webhooks">
+    <section id="guardrails" className={`ops-panel gr-panel ${sections ? "panel-embedded" : ""}`} aria-label="Guardrails, Flaky Tests, ROI & Multi-Source Webhooks">
       <div className="ops-panel-head">
         <div>
-          <h2>Guardrails, Flaky Detection, ROI &amp; Multi-Source Webhooks</h2>
+          <h2>{sections ? (sections.includes("webhooks") ? "Multi-Source Alerts" : sections.includes("flaky") ? "Flaky Test Quarantine" : "Budget & Loop Protection") : "Guardrails, Flaky Detection, ROI & Multi-Source Webhooks"}</h2>
           <p className="muted">
             Per-workspace $0 free-tier cost telemetry, runaway-loop circuit breaker, flaky deduplication, and GitLab / Sentry / Alertmanager adapters.
           </p>
@@ -153,6 +154,7 @@ export default function GuardrailsPanel({ csrf, onTriageCreated }) {
       </div>
 
       {/* ROI & Cost Telemetry KPI Row */}
+      {showKpis ? (
       <div className="gr-kpi-grid">
         <div className="ops-metric">
           <span>Acceptance Rate</span>
@@ -180,23 +182,24 @@ export default function GuardrailsPanel({ csrf, onTriageCreated }) {
           <em>Duplicate PR spam prevented</em>
         </div>
       </div>
+      ) : null}
 
       {notice ? <p className="ops-notice">{notice}</p> : null}
       {error ? <p className="ops-error">{error}</p> : null}
 
-      <div className="ws-tabs" role="tablist">
-        <button type="button" className={`ws-tab ${tab === "budget" ? "active" : ""}`} onClick={() => setTab("budget")}>
+      <div className="ws-tabs" role="tablist" hidden={Boolean(sections) && sections.length < 2}>
+        {shows("budget") ? <button type="button" className={`ws-tab ${tab === "budget" ? "active" : ""}`} onClick={() => setTab("budget")}>
           Budget &amp; Circuit Breaker
-        </button>
-        <button type="button" className={`ws-tab ${tab === "flaky" ? "active" : ""}`} onClick={() => setTab("flaky")}>
+        </button> : null}
+        {shows("flaky") ? <button type="button" className={`ws-tab ${tab === "flaky" ? "active" : ""}`} onClick={() => setTab("flaky")}>
           Flaky Quarantine ({flaky.items?.length || 0})
-        </button>
-        <button type="button" className={`ws-tab ${tab === "webhooks" ? "active" : ""}`} onClick={() => setTab("webhooks")}>
+        </button> : null}
+        {shows("webhooks") ? <button type="button" className={`ws-tab ${tab === "webhooks" ? "active" : ""}`} onClick={() => setTab("webhooks")}>
           Multi-Source Webhooks
-        </button>
+        </button> : null}
       </div>
 
-      {tab === "budget" ? (
+      {(sections ? shows("budget") : tab === "budget") ? (
         <div className="ws-tab-body">
           <div className="ws-rule-box">
             <h4>Today&apos;s Usage &amp; Circuit Breaker</h4>
@@ -278,7 +281,7 @@ export default function GuardrailsPanel({ csrf, onTriageCreated }) {
         </div>
       ) : null}
 
-      {tab === "flaky" ? (
+      {(sections ? shows("flaky") : tab === "flaky") ? (
         <div className="ws-tab-body">
           {!flaky.items?.length ? (
             <p className="muted">No failure signatures observed yet. Run a triage or simulate a webhook to populate signatures.</p>
@@ -327,7 +330,7 @@ export default function GuardrailsPanel({ csrf, onTriageCreated }) {
         </div>
       ) : null}
 
-      {tab === "webhooks" ? (
+      {(sections ? shows("webhooks") : tab === "webhooks") ? (
         <div className="ws-tab-body">
           <div className="ws-rule-box">
             <h4>Simulate Multi-Source Alerts (Demo Mode — Zero Auto-PRs)</h4>
