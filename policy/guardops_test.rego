@@ -287,3 +287,37 @@ test_guardrail_allows_clean_guardrails if {
 	decision.allow == true
 	"tier2_draft_pr_sandbox" in decision.reasons
 }
+
+test_guardrail_circuit_breaker_denies_comment if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_issue_comment",
+		"guardrails": {
+			"budget_exceeded": false,
+			"circuit_breaker_open": true,
+			"flaky_suppressed": false,
+		},
+	})
+	decision.allow == false
+	"circuit_breaker_open" in decision.reasons
+}
+
+test_guardrail_flaky_suppression_does_not_block_comment if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_issue_comment",
+		"guardrails": {
+			"budget_exceeded": false,
+			"circuit_breaker_open": false,
+			"flaky_suppressed": true,
+		},
+	})
+	decision.allow == true
+	"tier2_comment" in decision.reasons
+}
+
+test_comment_allowed_at_exact_confidence_threshold if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "post_triage_summary",
+		"confidence": 0.70,
+	})
+	decision.allow == true
+}
