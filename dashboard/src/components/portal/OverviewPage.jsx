@@ -73,12 +73,12 @@ export default function OverviewPage({
         </div>
       </div>
 
-      <section className="kpi-grid" aria-label="Results">
+      <section className="kpi-grid" aria-label="Results" aria-busy={!roi}>
         {kpis.map((k) => (
           <div key={k.label} className="kpi-card">
             <span className="kpi-label">{k.label}</span>
             <span className="kpi-value">{k.value}</span>
-            <span className="kpi-note">{k.note}</span>
+            <span className="kpi-note" aria-live="polite">{k.note}</span>
           </div>
         ))}
       </section>
