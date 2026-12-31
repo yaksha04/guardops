@@ -77,3 +77,27 @@ def test_empty_requirements_and_plain_text_files() -> None:
     text = verify_patch_pre_pr(_replace("README.md", "hello", "hello world"), {"README.md": "hello\n"})
     assert text["status"] == "passed"
     assert "text file valid" in _check(text, "syntax_ast")["detail"]
+
+
+def test_root_directory_deletion_is_blocked_even_at_end_of_line() -> None:
+    ws = {"Dockerfile": "FROM python:3.11\nRUN echo ok\n"}
+    for command in ("RUN rm -rf /", "RUN rm -rf / ", "RUN rm  -rf   /"):
+        patch = (
+            "--- a/Dockerfile\n+++ b/Dockerfile\n@@ -1,2 +1,2 @@\n"
+            " FROM python:3.11\n-RUN echo ok\n+" + command + "\n"
+        )
+        result = verify_patch_pre_pr(patch, ws)
+        assert result["status"] == "failed", command
+        detail = _check(result, "forbidden_patterns")
+        assert detail["passed"] is False, command
+        assert "dangerous_rm_rf" in detail["detail"]
+
+
+def test_deleting_a_named_path_is_not_flagged_as_root_deletion() -> None:
+    ws = {"Dockerfile": "FROM python:3.11\nRUN echo ok\n"}
+    patch = (
+        "--- a/Dockerfile\n+++ b/Dockerfile\n@@ -1,2 +1,2 @@\n"
+        " FROM python:3.11\n-RUN echo ok\n+RUN rm -rf /tmp/build-cache\n"
+    )
+    result = verify_patch_pre_pr(patch, ws)
+    assert _check(result, "forbidden_patterns")["passed"] is True

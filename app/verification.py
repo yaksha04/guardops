@@ -27,7 +27,7 @@ _FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("dangerous_eval_exec", re.compile(r"\b(?:eval|exec)\s*\(")),
     ("dangerous_os_system", re.compile(r"\bos\.system\s*\(")),
     ("dangerous_shell_pipe", re.compile(r"\b(?:curl|wget)\b[^\n]*\|\s*(?:sh|bash)\b")),
-    ("dangerous_rm_rf", re.compile(r"\brm\s+-rf\s+/\b")),
+    ("dangerous_rm_rf", re.compile(r"\brm\s+-rf\s+/(?:\s|$)")),
     ("hardcoded_secret", re.compile(r"\b(?:ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b")),
 )
 
