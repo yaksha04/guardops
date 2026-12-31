@@ -136,3 +136,23 @@ flowchart TD
 ```
 
 `scripts/check_live_deploy.py` waits for `/health` to report ok, then compares the dashboard asset names served by the live site with the asset names in the local `dashboard/dist` build of the commit. A mismatch means the live site still serves another commit.
+
+## Troubleshooting
+
+### The live site is slow on the first visit
+
+The public demo runs on Render's free plan. A free web service spins down after a period without traffic, so the first request after it has been idle has to start the container again. That first load can take noticeably longer than later ones. This is a cold start, not an outage.
+
+What to do:
+
+1. Open `https://guardops-yaksha04.onrender.com/health` and wait for the response. When it returns `{"status": "ok", "opa": "reachable"}`, the service is awake.
+2. Reload the main page. Later requests are served by the running container.
+3. If `/health` still does not answer after a few minutes, check the service logs and the latest deploy in the Render dashboard, and check the `verify-live-deploy` job of the latest push to `main` on GitHub Actions.
+
+### `/health` says `opa: unreachable`
+
+The app is running, but its OPA policy check failed closed. In the cloud image, `scripts/start_cloud.sh` starts OPA on `127.0.0.1:8181` before uvicorn. Check the startup logs for an OPA error, and confirm the `policy/` directory is present in the image.
+
+### A push to `main` did not deploy
+
+`verify-live-deploy` runs only on pushes to `main`, and only when the three CI jobs pass. A commit or merge whose message contains `[skip ci]` does not start the workflow, so it does not deploy. This is used on purpose for docs-only changes.

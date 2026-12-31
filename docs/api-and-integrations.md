@@ -196,3 +196,23 @@ Companies do not want to paste manual `GITHUB_TOKEN` or webhook URLs. GuardOps p
 | `PUT /api/workspaces/{ws_id}/byok` | `owner` | Save Fernet-encrypted BYOK key (`groq`, `openai`, `anthropic`, `none`); returns only masked `••••xxxx` hint |
 | `DELETE /api/workspaces/{ws_id}/byok` | `owner` | Clear stored BYOK key |
 | `GET /api/workspaces/{ws_id}/audit/export?format=json\|csv` | Workspace member | Download scrubbed compliance audit log (`Content-Disposition: attachment`) |
+
+## Guardrails, flaky tests, ROI, and multi-source webhooks
+
+These routes were added with the cost guardrails, flaky test detector, ROI metrics, and GitLab CI, Sentry, and Alertmanager adapters. Session routes need the session cookie. Routes that change data also need the CSRF token, sent as `csrf` in the JSON body or as the `X-CSRF-Token` header.
+
+| Method and path | Auth | Body | Success | Errors |
+| --- | --- | --- | --- | --- |
+| `GET /api/triages` | Session | none | Up to 12 recent triages for the Overview activity list | 401 |
+| `GET /api/guardrails/status` | Session | none | Active workspace, caller role, settings, usage, `budget_exceeded`, `circuit_breaker_open`, `reasons` | 401 |
+| `PUT /api/guardrails/settings` | Session, CSRF, `owner` | Any of `daily_triage_limit` (1 to 10000), `daily_cost_cap_usd` (0.0 to 10000.0), `enforce_free_tier_only`, `circuit_breaker_max_failures` (1 to 100), `circuit_breaker_window_sec` (30 to 86400) | `ok: true` and updated settings | 400 CSRF mismatch, invalid or out-of-range value; 403 non-owner (`rbac_denied`) |
+| `POST /api/guardrails/circuit-breaker/reset` | Session, CSRF, `owner` | `csrf` | `ok: true` and settings with the breaker closed | 400 CSRF mismatch; 403 non-owner |
+| `GET /api/guardrails/flaky` | Session | none | `items`: observed failure signatures for the active workspace | 401 |
+| `POST /api/guardrails/flaky/quarantine` | Session, CSRF, `owner` or `approver` | `signature`, or `logs` with optional `repo` to derive the signature | `ok: true` and the quarantined item | 400 missing signature and logs, CSRF mismatch; 403 `viewer` |
+| `DELETE /api/guardrails/flaky/{signature}` | Session, CSRF, `owner` or `approver` | `csrf` | `ok: true` and the item with `quarantined: false` | 400 CSRF mismatch; 403 `viewer` |
+| `GET /api/guardrails/roi` | Session | none | Acceptance rate, fix-held rate, average MTTR, tokens, spend, and flaky duplicates suppressed | 401 |
+| `POST /api/guardrails/outcomes/reconcile` | Session, CSRF, `owner` or `approver` | `repo`, `conclusion` (`success` or `failure`, default `success`) | `ok: true`, `reconciled` count, updated outcomes and ROI | 400 missing repo or unknown conclusion; 403 `viewer` |
+| `POST /api/webhooks/gitlab` | `X-Gitlab-Token` equals `GITLAB_WEBHOOK_TOKEN` | GitLab pipeline JSON | Normalized event, triaged and held for approval | 401 invalid token; 503 token not configured |
+| `POST /api/webhooks/sentry` | Sentry signature with `SENTRY_WEBHOOK_SECRET` | Sentry issue alert JSON | Normalized event, triaged and held for approval | 401 invalid signature; 503 secret not configured |
+| `POST /api/webhooks/alertmanager` | Alertmanager secret with `ALERTMANAGER_WEBHOOK_SECRET` | Prometheus Alertmanager JSON | Normalized event, triaged and held for approval | 401 invalid secret; 503 secret not configured |
+| `POST /api/webhooks/multi/simulate` | Session, CSRF | `csrf`, `source` (`gitlab`, `sentry`, or `alertmanager`) | Simulated delivery shown on the CI & Webhooks page | 401, 400 |
