@@ -187,7 +187,7 @@ export default function GuardrailsPanel({ csrf, onTriageCreated, sections = null
       {notice ? <p className="ops-notice">{notice}</p> : null}
       {error ? <p className="ops-error">{error}</p> : null}
 
-      <div className="ws-tabs" role="tablist" hidden={Boolean(sections) && sections.length < 2}>
+      <div className="ws-tabs" role="tablist" aria-label="Guardrail sections" hidden={Boolean(sections) && sections.length < 2}>
         {shows("budget") ? <button type="button" className={`ws-tab ${tab === "budget" ? "active" : ""}`} onClick={() => setTab("budget")}>
           Budget &amp; Circuit Breaker
         </button> : null}

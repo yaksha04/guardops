@@ -284,6 +284,7 @@ export default function WorkspacePanel({ csrf, onWorkspaceChange, sections = nul
           <input
             className="ops-input"
             placeholder="e.g. Platform SRE Team"
+            aria-label="New workspace name"
             value={newWsName}
             onChange={(e) => setNewWsName(e.target.value)}
           />
@@ -293,7 +294,7 @@ export default function WorkspacePanel({ csrf, onWorkspaceChange, sections = nul
         </form>
       ) : null}
 
-      <div className="ws-tabs" role="tablist" hidden={Boolean(sections)}>
+      <div className="ws-tabs" role="tablist" aria-label="Workspace sections" hidden={Boolean(sections)}>
         {TABS.filter((item) => shows(item.id)).map((item) => (
           <button
             key={item.id}
@@ -341,6 +342,7 @@ export default function WorkspacePanel({ csrf, onWorkspaceChange, sections = nul
                   <input
                     className="ops-input"
                     placeholder="e.g. release/v1"
+                    aria-label="Protected branch to add"
                     value={branchInput}
                     onChange={(e) => setBranchInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -381,6 +383,7 @@ export default function WorkspacePanel({ csrf, onWorkspaceChange, sections = nul
                   <input
                     className="ops-input"
                     placeholder="e.g. payments/"
+                    aria-label="Protected path to add"
                     value={pathInput}
                     onChange={(e) => setPathInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -492,11 +495,13 @@ export default function WorkspacePanel({ csrf, onWorkspaceChange, sections = nul
               <input
                 className="ops-input"
                 placeholder="Username (e.g. priya)"
+                aria-label="Member username"
                 value={memberUser}
                 onChange={(e) => setMemberUser(e.target.value)}
               />
               <select
                 className="ops-input"
+                aria-label="Member role"
                 value={memberRole}
                 onChange={(e) => setMemberRole(e.target.value)}
               >
