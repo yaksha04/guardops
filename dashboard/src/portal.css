@@ -401,3 +401,23 @@ html:has(.ops), html:has(.login-grey) { background: #EEF0F4; }
 .ops .ws-chip code { background: transparent; padding: 0; color: #3730A3; }
 .ops .endpoint code { background: transparent; }
 .ops .panel-embedded > .ops-panel-head h2 { font-size: 1.05rem; }
+
+/* Skip link: hidden until a keyboard user focuses it. */
+.ops .ops-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #1F2937;
+  border: 1px solid #C7D2FE;
+  font-weight: 600;
+}
+.ops .ops-skip-link:focus {
+  left: 12px;
+}
+.ops main.ops-content:focus {
+  outline: none;
+}
