@@ -126,3 +126,18 @@ def test_api_logout_rejects_bad_csrf_and_clears_session(tmp_path: Path) -> None:
         assert user.get("/api/session").status_code == 401
         assert user.get("/api/samples").status_code == 401
 
+
+def test_unknown_triage_returns_404_and_known_triage_loads(tmp_path: Path) -> None:
+    app = _make_app(tmp_path)
+    with TestClient(app) as anon:
+        assert anon.get("/api/triage/does-not-exist").status_code == 401
+    with TestClient(app) as user:
+        csrf = _signup(user, "lookup_user")
+        missing = user.get("/api/triage/does-not-exist")
+        assert missing.status_code == 404
+        assert "not found" in missing.json()["error"].lower()
+        created = user.post("/api/triage", json={"csrf": csrf, "sample_id": "missing-requests"})
+        assert created.status_code == 200, created.text
+        loaded = user.get(f"/api/triage/{created.json()['id']}")
+        assert loaded.status_code == 200
+        assert loaded.json()["id"] == created.json()["id"]
