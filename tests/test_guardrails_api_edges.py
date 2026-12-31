@@ -114,3 +114,62 @@ def test_only_owner_can_reset_circuit_breaker(tmp_path: Path) -> None:
                 assert "rbac_denied" in denied.json()["reasons"]
             finally:
                 member.__exit__(None, None, None)
+
+
+def test_flaky_endpoints_require_sign_in_and_csrf(tmp_path: Path) -> None:
+    app = _make_app(tmp_path)
+    with TestClient(app) as anon:
+        assert anon.get("/api/guardrails/flaky").status_code == 401
+        assert anon.post("/api/guardrails/flaky/quarantine", json={"signature": "sig-x"}).status_code == 401
+        assert anon.request("DELETE", "/api/guardrails/flaky/sig-x", json={}).status_code == 401
+    with TestClient(app) as owner:
+        _signup(owner, "flaky_csrf_owner")
+        assert owner.post("/api/guardrails/flaky/quarantine", json={"csrf": "bad", "signature": "sig-x"}).status_code == 400
+        assert owner.request("DELETE", "/api/guardrails/flaky/sig-x", json={"csrf": "bad"}).status_code == 400
+
+
+def test_quarantine_requires_signature_or_logs_and_can_derive_signature(tmp_path: Path) -> None:
+    app = _make_app(tmp_path)
+    with TestClient(app) as owner:
+        csrf = _signup(owner, "flaky_input_owner")
+        missing = owner.post("/api/guardrails/flaky/quarantine", json={"csrf": csrf})
+        assert missing.status_code == 400
+        assert "signature or logs" in missing.json()["error"]
+
+        derived = owner.post(
+            "/api/guardrails/flaky/quarantine",
+            json={
+                "csrf": csrf,
+                "repo": "org/repo",
+                "logs": "FAILED tests/test_api.py::test_timeout TimeoutError: timed out after 123ms",
+            },
+        )
+        assert derived.status_code == 200, derived.text
+        item = derived.json()["item"]
+        assert item["quarantined"] is True
+        assert item["signature"].startswith("sig-")
+
+        listed = owner.get("/api/guardrails/flaky")
+        assert listed.status_code == 200
+        assert any(row["signature"] == item["signature"] and row["quarantined"] for row in listed.json()["items"])
+
+
+def test_viewer_cannot_quarantine_or_unquarantine_flaky_tests(tmp_path: Path) -> None:
+    app = _make_app(tmp_path)
+    with TestClient(app) as owner:
+        owner_csrf = _signup(owner, "gr_owner")
+        ws_id = _team_with_roles(app, owner, owner_csrf)
+        viewer, csrf = _join(app, "gr_viewer", ws_id)
+        try:
+            q = viewer.post("/api/guardrails/flaky/quarantine", json={"csrf": csrf, "signature": "sig-abc"})
+            assert q.status_code == 403, q.text
+            uq = viewer.request("DELETE", "/api/guardrails/flaky/sig-abc", json={"csrf": csrf})
+            assert uq.status_code == 403, uq.text
+        finally:
+            viewer.__exit__(None, None, None)
+        approver, a_csrf = _join(app, "gr_approver", ws_id)
+        try:
+            q = approver.post("/api/guardrails/flaky/quarantine", json={"csrf": a_csrf, "signature": "sig-abc"})
+            assert q.status_code == 200, q.text
+        finally:
+            approver.__exit__(None, None, None)
