@@ -51,6 +51,7 @@ def _signup(client: TestClient, username: str, password: str = "Passw0rd!2026") 
     if resp.status_code == 409:
         resp = client.post("/api/login", json={"username": username, "password": password})
     assert resp.status_code in (200, 201), resp.text
+    return resp.json()["csrf"]
 
 
 def test_health_reports_ok_and_opa_reachable(tmp_path: Path) -> None:
@@ -81,3 +82,32 @@ def test_responses_carry_security_headers(tmp_path: Path) -> None:
         assert headers["x-content-type-options"] == "nosniff"
         assert headers["x-frame-options"] == "DENY"
         assert headers["referrer-policy"] == "no-referrer"
+
+
+def test_samples_require_sign_in_and_list_demo_incidents(tmp_path: Path) -> None:
+    app = _make_app(tmp_path)
+    with TestClient(app) as anon:
+        assert anon.get("/api/samples").status_code == 401
+    with TestClient(app) as user:
+        _signup(user, "samples_user")
+        resp = user.get("/api/samples")
+        assert resp.status_code == 200
+        samples = resp.json()
+        assert samples and all(set(item) == {"id", "title"} for item in samples)
+        assert "missing-requests" in {item["id"] for item in samples}
+
+
+def test_recent_triages_require_sign_in_and_include_new_triage(tmp_path: Path) -> None:
+    app = _make_app(tmp_path)
+    with TestClient(app) as anon:
+        assert anon.get("/api/triages").status_code == 401
+        assert anon.get("/api/activity").status_code == 401
+    with TestClient(app) as user:
+        csrf = _signup(user, "recent_user")
+        assert user.get("/api/triages").json() == []
+        created = user.post("/api/triage", json={"csrf": csrf, "sample_id": "missing-requests"})
+        assert created.status_code == 200, created.text
+        recent = user.get("/api/triages").json()
+        assert [row["id"] for row in recent] == [created.json()["id"]]
+        activity = user.get("/api/activity").json()
+        assert activity and all(row["kind"] == "triage" for row in activity)
