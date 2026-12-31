@@ -60,10 +60,17 @@ def calculate_token_cost(
         key = (model or "").strip().lower()
         in_price, out_price = MODEL_PRICING_PER_MTOK.get(key, (0.0, 0.0))
         if in_price == 0.0 and out_price == 0.0 and key:
+            # Prefer the longest matching prefix so a dated "gpt-4o-mini-..."
+            # variant is priced as gpt-4o-mini, not as the shorter "gpt-4o".
+            best = ""
             for prefix, prices in MODEL_PRICING_PER_MTOK.items():
-                if key.startswith(prefix) and (prices[0] > 0.0 or prices[1] > 0.0):
+                if (
+                    key.startswith(prefix)
+                    and len(prefix) > len(best)
+                    and (prices[0] > 0.0 or prices[1] > 0.0)
+                ):
+                    best = prefix
                     in_price, out_price = prices
-                    break
     cost = (p_tok * in_price + c_tok * out_price) / 1_000_000.0
     return round(cost, 6)
 
