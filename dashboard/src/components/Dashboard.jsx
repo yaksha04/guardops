@@ -257,6 +257,22 @@ export default function Dashboard({ session, onLogout, onHome }) {
     onLogout();
   }
 
+  // Arrow keys, Home, and End move focus between sidebar pages; Enter or Space opens one.
+  function onNavKeyDown(event) {
+    const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+    if (!keys.includes(event.key)) return;
+    const items = Array.from(event.currentTarget.querySelectorAll(".ops-nav-item"));
+    const index = items.indexOf(document.activeElement);
+    if (index === -1 || items.length === 0) return;
+    event.preventDefault();
+    let next = index;
+    if (event.key === "ArrowDown") next = (index + 1) % items.length;
+    if (event.key === "ArrowUp") next = (index - 1 + items.length) % items.length;
+    if (event.key === "Home") next = 0;
+    if (event.key === "End") next = items.length - 1;
+    items[next].focus();
+  }
+
   const opaUp = health?.opa === "reachable";
   const current = PAGES.find((p) => p.id === page) || PAGES[0];
   const workspaceName = guardStatus?.workspace_name || roi?.workspace_name || "";
@@ -264,6 +280,7 @@ export default function Dashboard({ session, onLogout, onHome }) {
 
   return (
     <div className="ops">
+      <a className="ops-skip-link" href="#ops-content">Skip to main content</a>
       <aside className="ops-sidebar">
         <div className="ops-brand">
           <span className="ops-brand-mark" aria-hidden="true">G</span>
@@ -272,7 +289,7 @@ export default function Dashboard({ session, onLogout, onHome }) {
             <span>CI failure fixes, safely</span>
           </div>
         </div>
-        <nav className="ops-nav" aria-label="Portal pages">
+        <nav className="ops-nav" aria-label="Portal pages" onKeyDown={onNavKeyDown}>
           <p className="ops-nav-label">Pages</p>
           {PAGES.map((item) => (
             <button
@@ -315,7 +332,7 @@ export default function Dashboard({ session, onLogout, onHome }) {
           </div>
         </header>
 
-        <div className="ops-content">
+        <main className="ops-content" id="ops-content" tabIndex={-1}>
           {installNotice ? (
             <p className="ops-install-notice" role="status">{installNotice}</p>
           ) : null}
@@ -388,7 +405,7 @@ export default function Dashboard({ session, onLogout, onHome }) {
           ) : null}
 
           {page === "workspace" ? <WorkspacePage csrf={csrf} onWorkspaceChange={refreshSide} /> : null}
-        </div>
+        </main>
       </div>
     </div>
   );
