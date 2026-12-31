@@ -224,3 +224,53 @@ def test_viewer_cannot_reconcile_outcomes(tmp_path: Path) -> None:
             assert "rbac_denied" in denied.json()["reasons"]
         finally:
             viewer.__exit__(None, None, None)
+
+
+SETTINGS_CASES = [
+    ({"daily_triage_limit": 0}, "daily_triage_limit"),
+    ({"daily_triage_limit": 10001}, "daily_triage_limit"),
+    ({"daily_cost_cap_usd": -1}, "daily_cost_cap_usd"),
+    ({"daily_cost_cap_usd": 10000.5}, "daily_cost_cap_usd"),
+    ({"circuit_breaker_max_failures": 0}, "circuit_breaker_max_failures"),
+    ({"circuit_breaker_max_failures": 101}, "circuit_breaker_max_failures"),
+    ({"circuit_breaker_window_sec": 29}, "circuit_breaker_window_sec"),
+    ({"circuit_breaker_window_sec": 86401}, "circuit_breaker_window_sec"),
+]
+
+
+def test_guardrail_settings_reject_out_of_range_values(tmp_path: Path) -> None:
+    app = _make_app(tmp_path)
+    with TestClient(app) as owner:
+        csrf = _signup(owner, "settings_owner")
+        for body, field in SETTINGS_CASES:
+            resp = owner.put("/api/guardrails/settings", json={"csrf": csrf, **body})
+            assert resp.status_code == 400, (body, resp.text)
+            assert field in resp.json()["error"]
+
+
+def test_guardrail_settings_reject_non_numeric_values_and_bad_csrf(tmp_path: Path) -> None:
+    app = _make_app(tmp_path)
+    with TestClient(app) as owner:
+        csrf = _signup(owner, "settings_owner2")
+        bad_type = owner.put("/api/guardrails/settings", json={"csrf": csrf, "daily_triage_limit": "many"})
+        assert bad_type.status_code == 400
+        assert "Invalid guardrail numeric parameter" in bad_type.json()["error"]
+        assert owner.put("/api/guardrails/settings", json={"csrf": "bad", "daily_triage_limit": 5}).status_code == 400
+        ok = owner.put("/api/guardrails/settings", json={"csrf": csrf, "daily_triage_limit": 5})
+        assert ok.status_code == 200, ok.text
+        assert ok.json()["settings"]["daily_triage_limit"] == 5
+
+
+def test_non_owner_cannot_change_guardrail_settings(tmp_path: Path) -> None:
+    app = _make_app(tmp_path)
+    with TestClient(app) as owner:
+        owner_csrf = _signup(owner, "gr_owner")
+        ws_id = _team_with_roles(app, owner, owner_csrf)
+        approver, csrf = _join(app, "gr_approver", ws_id)
+        try:
+            denied = approver.put("/api/guardrails/settings", json={"csrf": csrf, "daily_triage_limit": 5})
+            assert denied.status_code == 403, denied.text
+        finally:
+            approver.__exit__(None, None, None)
+    with TestClient(app) as anon:
+        assert anon.get("/api/guardrails/status").status_code == 401
