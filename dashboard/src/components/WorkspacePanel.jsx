@@ -462,10 +462,10 @@ export default function WorkspacePanel({ csrf, onWorkspaceChange, sections = nul
           <table className="ops-table">
             <thead>
               <tr>
-                <th>Username</th>
-                <th>Role</th>
-                <th>Permissions</th>
-                <th>Added</th>
+                <th scope="col">Username</th>
+                <th scope="col">Role</th>
+                <th scope="col">Permissions</th>
+                <th scope="col">Added</th>
               </tr>
             </thead>
             <tbody>

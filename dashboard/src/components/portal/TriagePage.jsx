@@ -15,7 +15,7 @@ function StepBar({ step }) {
         const n = i + 1;
         const cls = n === step ? "active" : n < step ? "done" : "";
         return (
-          <div key={label} className={`step-item ${cls}`}>
+          <div key={label} className={`step-item ${cls}`} aria-current={n === step ? "step" : undefined}>
             <span className="step-num">{n < step ? "✓" : n}</span>
             <span className="step-label">{label}</span>
           </div>
@@ -103,7 +103,12 @@ export default function TriagePage({
               />
             </label>
             <div>
-              <button type="button" className="ops-btn ghost" onClick={() => setShowFiles((v) => !v)}>
+              <button
+                type="button"
+                className="ops-btn ghost"
+                aria-expanded={showFiles}
+                onClick={() => setShowFiles((v) => !v)}
+              >
                 {showFiles ? "Hide optional files" : "Add optional files (branch, commit, requirements, Dockerfile…)"}
               </button>
             </div>
