@@ -173,3 +173,54 @@ def test_viewer_cannot_quarantine_or_unquarantine_flaky_tests(tmp_path: Path) ->
             assert q.status_code == 200, q.text
         finally:
             approver.__exit__(None, None, None)
+
+
+def test_roi_and_reconcile_require_sign_in_and_csrf(tmp_path: Path) -> None:
+    app = _make_app(tmp_path)
+    with TestClient(app) as anon:
+        assert anon.get("/api/guardrails/roi").status_code == 401
+        assert anon.post("/api/guardrails/outcomes/reconcile", json={"repo": "org/repo"}).status_code == 401
+    with TestClient(app) as owner:
+        csrf = _signup(owner, "roi_edge_owner")
+        roi = owner.get("/api/guardrails/roi")
+        assert roi.status_code == 200
+        assert roi.json()["role"] == "owner"
+        assert roi.json()["workspace_name"]
+        assert owner.post("/api/guardrails/outcomes/reconcile", json={"csrf": "bad", "repo": "org/repo"}).status_code == 400
+        assert csrf
+
+
+def test_reconcile_validates_repo_and_conclusion(tmp_path: Path) -> None:
+    app = _make_app(tmp_path)
+    with TestClient(app) as owner:
+        csrf = _signup(owner, "roi_validate_owner")
+        missing = owner.post("/api/guardrails/outcomes/reconcile", json={"csrf": csrf, "repo": "   "})
+        assert missing.status_code == 400
+        assert "repo is required" in missing.json()["error"]
+        bad = owner.post(
+            "/api/guardrails/outcomes/reconcile",
+            json={"csrf": csrf, "repo": "org/repo", "conclusion": "cancelled"},
+        )
+        assert bad.status_code == 400
+        assert "success" in bad.json()["error"]
+        ok = owner.post(
+            "/api/guardrails/outcomes/reconcile",
+            json={"csrf": csrf, "repo": "org/repo", "conclusion": "FAILURE"},
+        )
+        assert ok.status_code == 200, ok.text
+        assert ok.json()["ok"] is True
+        assert ok.json()["reconciled"] == 0
+
+
+def test_viewer_cannot_reconcile_outcomes(tmp_path: Path) -> None:
+    app = _make_app(tmp_path)
+    with TestClient(app) as owner:
+        owner_csrf = _signup(owner, "gr_owner")
+        ws_id = _team_with_roles(app, owner, owner_csrf)
+        viewer, csrf = _join(app, "gr_viewer", ws_id)
+        try:
+            denied = viewer.post("/api/guardrails/outcomes/reconcile", json={"csrf": csrf, "repo": "org/repo"})
+            assert denied.status_code == 403, denied.text
+            assert "rbac_denied" in denied.json()["reasons"]
+        finally:
+            viewer.__exit__(None, None, None)
