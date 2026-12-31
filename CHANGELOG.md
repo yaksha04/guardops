@@ -4,7 +4,13 @@ Notable changes to GuardOps. Each entry names the pull request that shipped it.
 
 ## Unreleased
 
-- Tests for scrubber redaction, sessions and CSRF, approval tokens, the safety contract, token cost, failure signatures, webhook authenticators, BYOK encryption, workspace policy validation, and workflow log archives.
+- **PR #53** Pre-PR verification now blocks `rm -rf /` when it ends a line, with edge-case tests for skipped, invalid, and no-op diffs, syntax checks, dangerous commands, and failed sandbox runs.
+- **PR #54** Tests for guardrails API access control and validation: circuit breaker reset, flaky quarantine, ROI reconciliation, and settings limits.
+- **PR #55** Tests for `/health`, sample incidents, recent triages, activity, API logout, and triage lookup.
+
+## 2026-12-31
+
+- **PR #52** Tests for scrubber redaction, sessions and CSRF, approval tokens, the safety contract, token cost, failure signatures, webhook authenticators, BYOK encryption, workspace policy validation, and workflow log archives.
 - Fix: dated model variants such as `gpt-4o-mini-<date>` are priced by the longest matching model name.
 - Three more OPA policy tests (38/38).
 - Accessibility: skip link, main landmark, arrow-key sidebar navigation, and labels for workspace form fields and tab lists.
