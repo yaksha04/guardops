@@ -290,11 +290,11 @@ export default function GuardrailsPanel({ csrf, onTriageCreated, sections = null
               <table className="ops-table">
                 <thead>
                   <tr>
-                    <th>Signature</th>
-                    <th>Test / Error</th>
-                    <th>Seen</th>
-                    <th>Status</th>
-                    <th>Action</th>
+                    <th scope="col">Signature</th>
+                    <th scope="col">Test / Error</th>
+                    <th scope="col">Seen</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Action</th>
                   </tr>
                 </thead>
                 <tbody>

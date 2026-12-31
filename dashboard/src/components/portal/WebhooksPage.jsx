@@ -111,14 +111,14 @@ export default function WebhooksPage({ csrf, webhookData, busy, onSimulateGithub
             <table className="ops-table">
               <thead>
                 <tr>
-                  <th>Source</th>
-                  <th>Repository</th>
-                  <th>Branch</th>
-                  <th>Status</th>
-                  <th>Slack</th>
-                  <th>Auto-PR Opened</th>
-                  <th>Time (UTC)</th>
-                  <th>Action</th>
+                  <th scope="col">Source</th>
+                  <th scope="col">Repository</th>
+                  <th scope="col">Branch</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Slack</th>
+                  <th scope="col">Auto-PR Opened</th>
+                  <th scope="col">Time (UTC)</th>
+                  <th scope="col">Action</th>
                 </tr>
               </thead>
               <tbody>
