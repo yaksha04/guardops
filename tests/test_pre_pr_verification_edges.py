@@ -35,3 +35,45 @@ def test_diff_that_changes_nothing_is_rejected() -> None:
     result = verify_patch_pre_pr(patch, {"requirements.txt": "fastapi==0.115.0\n"})
     assert result["status"] == "failed"
     assert "zero file changes" in _check(result, "diff_apply")["detail"]
+
+
+def test_json_syntax_is_checked_after_the_patch() -> None:
+    ws = {"config.json": '{"a": 1}\n'}
+    ok = verify_patch_pre_pr(_replace("config.json", '{"a": 1}', '{"a": 2}'), ws)
+    assert ok["status"] == "passed"
+    assert "JSON valid" in _check(ok, "syntax_ast")["detail"]
+    bad = verify_patch_pre_pr(_replace("config.json", '{"a": 1}', '{"a": }'), ws)
+    assert bad["status"] == "failed"
+    assert "JSON error" in _check(bad, "syntax_ast")["detail"]
+
+
+def test_yaml_syntax_is_checked_for_yml_and_yaml() -> None:
+    ok = verify_patch_pre_pr(_replace("ci.yml", "a: 1", "b: 2"), {"ci.yml": "a: 1\n"})
+    assert ok["status"] == "passed"
+    assert "YAML valid" in _check(ok, "syntax_ast")["detail"]
+    bad = verify_patch_pre_pr(_replace("ci.yaml", "a: 1", "a: [1"), {"ci.yaml": "a: 1\n"})
+    assert bad["status"] == "failed"
+    assert "YAML error" in _check(bad, "syntax_ast")["detail"]
+
+
+def test_js_and_ts_bracket_balance_is_checked() -> None:
+    ok = verify_patch_pre_pr(
+        _replace("index.ts", 'const a = "(";', 'const a = "("; const b = [1];'),
+        {"index.ts": 'const a = "(";\n'},
+    )
+    assert ok["status"] == "passed"
+    bad = verify_patch_pre_pr(_replace("index.js", "f()", "f("), {"index.js": "f()\n"})
+    assert bad["status"] == "failed"
+    assert "unclosed '('" in _check(bad, "syntax_ast")["detail"]
+
+
+def test_empty_requirements_and_plain_text_files() -> None:
+    emptied = verify_patch_pre_pr(
+        "--- a/requirements.txt\n+++ b/requirements.txt\n@@ -1 +0,0 @@\n-fastapi==0.115.0\n",
+        {"requirements.txt": "fastapi==0.115.0\n"},
+    )
+    assert emptied["status"] == "failed"
+    assert "file became empty" in _check(emptied, "syntax_ast")["detail"]
+    text = verify_patch_pre_pr(_replace("README.md", "hello", "hello world"), {"README.md": "hello\n"})
+    assert text["status"] == "passed"
+    assert "text file valid" in _check(text, "syntax_ast")["detail"]
