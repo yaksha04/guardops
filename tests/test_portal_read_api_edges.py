@@ -111,3 +111,18 @@ def test_recent_triages_require_sign_in_and_include_new_triage(tmp_path: Path) -
         assert [row["id"] for row in recent] == [created.json()["id"]]
         activity = user.get("/api/activity").json()
         assert activity and all(row["kind"] == "triage" for row in activity)
+
+
+def test_api_logout_rejects_bad_csrf_and_clears_session(tmp_path: Path) -> None:
+    app = _make_app(tmp_path)
+    with TestClient(app) as user:
+        csrf = _signup(user, "logout_user")
+        bad = user.post("/api/logout", json={"csrf": "wrong"})
+        assert bad.status_code == 400
+        assert user.get("/api/session").json()["authenticated"] is True
+        ok = user.post("/api/logout", json={"csrf": csrf})
+        assert ok.status_code == 200
+        assert ok.json() == {"authenticated": False}
+        assert user.get("/api/session").status_code == 401
+        assert user.get("/api/samples").status_code == 401
+
