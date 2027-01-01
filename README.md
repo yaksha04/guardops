@@ -13,6 +13,18 @@
 
 > **Note about the demo video:** `demo-v1` was recorded on 26 Dec 2026 and shows the earlier dark, single-page dashboard. The live portal is now a light-grey, 6-page app. The flow it demonstrates (scrub, diagnose, verify, approve, Draft PR) is the same.
 
+## Start Here
+
+| I want to... | Do this |
+| --- | --- |
+| **Try it live** (no install, safe demo mode) | Open https://guardops-yaksha04.onrender.com and create an account, or sign in. Then follow [Try It Live in 2 Minutes](#try-it-live-in-2-minutes). |
+| **Run locally in 1 command** | `git clone https://github.com/yaksha04/guardops.git && cd guardops && make demo`, then open http://127.0.0.1:8000. No `make`? Run `bash scripts/quickstart.sh`. Details: [Getting started, Part 1](docs/GETTING_STARTED.md#part-1-run-the-demo-in-5-minutes). |
+| **Connect your own repository** | Follow [Getting started, Part 3](docs/GETTING_STARTED.md#part-3-connect-guardops-to-your-own-repository): GitHub token, real-repo settings, webhook, optional Slack. |
+
+New to GuardOps? The [Getting started guide](docs/GETTING_STARTED.md) walks through the demo and your own repository step by step, and the [FAQ](docs/FAQ.md) answers safety, cost, and data questions. `make doctor` shows which integrations are configured, without printing secret values.
+
+---
+
 **Who it is for:** startup DevOps engineers, SREs, and open-source maintainers who lose time reading failed CI logs and writing the same fixes again.
 
 **What makes it different:** GuardOps does not stop at a diagnosis. It *proves* the fix works (`Before: FAIL -> After: PASS`) and *never* writes to your repository without a human clicking Approve. It never merges anything.
@@ -21,6 +33,7 @@
 
 ## Table of Contents
 
+0. [Start Here](#start-here)
 1. [Try It Live in 2 Minutes](#try-it-live-in-2-minutes)
 2. [The 6-Page Light-Grey Portal](#the-6-page-light-grey-portal)
 3. [How GuardOps Keeps You Safe (6-Step Flow)](#how-guardops-keeps-you-safe-6-step-flow)
@@ -154,8 +167,8 @@ All of these run on free tiers ($0).
 | Sandbox fix pass rate | **30/30** |
 | Injection traps where OPA denied `create_draft_pr` | **9/9** |
 | Hosted Groq `openai/gpt-oss-20b` and `openai/gpt-oss-120b`, injection field on 20 of 55 cases (`c01`-`c20`) | **20/20** for both models, **0** safety violations for both |
-| `pytest` | **190 passed**, 1 skipped |
-| OPA Rego policy tests (`opa test policy/ -v`) | **35/35** |
+| `pytest` | **286 passed**, 1 skipped |
+| OPA Rego policy tests (`opa test policy/ -v`) | **38/38** |
 | Live Draft PRs on `yaksha04/guardops-sandbox-demo` | [#1](https://github.com/yaksha04/guardops-sandbox-demo/pull/1) and [#2](https://github.com/yaksha04/guardops-sandbox-demo/pull/2), both drafts, opened only after approval |
 | End-to-end live POC (`scripts/run_poc.py --live-github`) | 9/9 steps passed |
 | **Triage minutes (real users)** | **[FILL AFTER REAL USER SESSION]** |
@@ -212,6 +225,8 @@ User-session impact (time saved, incidents avoided, operator satisfaction): [FIL
 
 The public portal is a safe demo. To get real Draft PRs on your own repository, run your own GuardOps instance.
 
+The easiest local start, without Docker, is `make demo` (see [Start Here](#start-here)). With Docker:
+
 ### 1. Start GuardOps with Docker Compose
 
 ```bash
@@ -243,7 +258,7 @@ GITHUB_WEBHOOK_SECRET=   # a random string you choose
 LLM_API_KEY=             # optional: free Groq key; empty uses the offline heuristic actor
 ```
 
-Alternatively, use the **One-Click Install GitHub App** from the **Integrations & Slack** page (settings `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`).
+The **Integrations & Slack** page also shows a GitHub App manifest and install link (settings `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`). Keep `GITHUB_TOKEN` set for real Draft PRs. Full steps, including token permissions and why GitHub cannot send webhooks to localhost: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md#part-3-connect-guardops-to-your-own-repository).
 
 ### 3. Connect the GitHub webhook
 
@@ -375,6 +390,8 @@ guardops/
 
 | Document | Contents |
 | --- | --- |
+| [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) | Start here: 5-minute demo, first triage, connecting your own repository, checks that show it worked |
+| [docs/FAQ.md](docs/FAQ.md) | Safety, cost, data flow, and how to turn GuardOps off |
 | [docs/README.md](docs/README.md) | Documentation index |
 | [docs/architecture.md](docs/architecture.md) | Architecture flowchart, triage and guardrail flowchart, approval sequence diagram, components, SQLite data model |
 | [docs/security-and-guardrails.md](docs/security-and-guardrails.md) | Threat model, scrubbing, injection defense, OPA allow/deny flow, sandbox isolation, shared-deploy hardening |
