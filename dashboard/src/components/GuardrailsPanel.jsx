@@ -169,7 +169,7 @@ export default function GuardrailsPanel({ csrf, onTriageCreated, sections = null
         <div className="ops-metric">
           <span>Avg MTTR</span>
           <strong>{roi ? `${roi.avg_mttr_seconds}s` : "—"}</strong>
-          <em>{roi ? `~${roi.estimated_hours_saved}h saved` : ""}</em>
+          <em title={roi?.hours_saved_formula || "approved_count * 0.35h + flaky_suppressed_count * 0.15h"}>{roi ? `Est. ~${roi.estimated_hours_saved}h saved (estimate: 0.35h/approved + 0.15h/flaky)` : ""}</em>
         </div>
         <div className="ops-metric good">
           <span>Tokens &amp; Spend</span>
