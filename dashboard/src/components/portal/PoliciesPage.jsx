@@ -16,6 +16,7 @@ export default function PoliciesPage({ csrf }) {
         <div>
           <h1>Policies &amp; Guardrails</h1>
           <p>Safety rules in plain language. GuardOps turns them into an OPA policy that is enforced on every fix.</p>
+          <p className="page-helper">The defaults are safe for a first run. Change them only when you want stricter or looser limits; every change is written to the audit log.</p>
         </div>
         <div className="page-head-pills"><span className="pill">Only Owners can edit rules</span></div>
       </div>

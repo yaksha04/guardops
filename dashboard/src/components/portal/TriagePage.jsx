@@ -56,6 +56,7 @@ export default function TriagePage({
         <div>
           <h1>Incident Triage</h1>
           <p>Three simple steps: choose a failed build, review what GuardOps found and verified, then decide whether to open a Draft PR.</p>
+          <p className="page-helper">Start here: pick a sample incident, run the diagnosis, look for <strong>Before: FAIL -&gt; After: PASS</strong>, then Approve or Reject.</p>
         </div>
         <div className="page-head-pills">
           <span className="pill">A person always approves before a PR opens</span>
