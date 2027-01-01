@@ -13,6 +13,7 @@
   </h2>
   <p>{{ triage.root_cause.summary }}</p>
   <p>Evidence score {{ triage.root_cause.confidence }} · mode {{ triage.mode }} · {{ "%.3f"|format(triage.duration_sec) }}s measured. This score is not a production accuracy rate.</p>
+  {% if triage.patch_note %}<p>{{ triage.patch_note }}</p>{% endif %}
 
   <div class="section">
     <h3>Citations</h3>
