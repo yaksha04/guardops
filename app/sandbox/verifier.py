@@ -36,6 +36,12 @@ class SandboxResult:
     exit_code: int | None
     output: str
     backend: str
+    before_passed: bool | None = None
+    tests_ran: bool = False
+    test_command: str = ""
+    test_exit_code: int | None = None
+    test_output: str = ""
+    summary: str = ""
 
 
 def docker_argv(workspace: Path, memory: str, image: str) -> list[str]:
@@ -91,14 +97,20 @@ def verify_fix(
         if path_is_protected(path, contract):
             return _reject(f"Patch touches protected path {path}.")
     try:
+        test_files = _discover_python_test_files(patched)
         with tempfile.TemporaryDirectory(prefix="guardops-") as directory:
             root = Path(directory)
             _write_tree(root, patched)
-            script = _checker_source(parsed)
+            before_root = root / ".guardops_before"
+            before_root.mkdir(parents=True, exist_ok=True)
+            _write_tree(before_root, files)
+            script = _checker_source(parsed, test_files=test_files, test_timeout_sec=max(1, min(timeout_sec, 30)))
             (root / ".guardops_validate.py").write_text(script, encoding="utf-8")
             if use_docker:
-                return _run_docker(root, timeout_sec, memory, docker_image)
-            return _run_local(root, timeout_sec)
+                result = _run_docker(root, timeout_sec, memory, docker_image)
+            else:
+                result = _run_local(root, timeout_sec)
+            return _attach_structured_result(root, result, test_files=test_files)
     except OSError as exc:
         return SandboxResult(True, False, 1, f"Sandbox workspace error: {exc}", "local")
 
@@ -233,34 +245,161 @@ def _write_tree(root: Path, files: dict[str, str]) -> None:
         target.write_text(content, encoding="utf-8")
 
 
-def _checker_source(parsed: ValidationCommand) -> str:
+def _discover_python_test_files(files: dict[str, str]) -> list[str]:
+    """Return sorted relative paths of Python test files present in the snapshot."""
+    found: list[str] = []
+    for path in sorted(files):
+        name = Path(path).name
+        if name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py")):
+            found.append(path)
+    return found
+
+
+def _checker_source(
+    parsed: ValidationCommand,
+    *,
+    test_files: list[str] | None = None,
+    test_timeout_sec: int = 10,
+) -> str:
     """A checker we generate. The payload is JSON, so the needle cannot break out."""
-    spec = json.dumps({"kind": parsed.kind, "path": parsed.path, "needle": parsed.needle})
+    spec = json.dumps(
+        {
+            "kind": parsed.kind,
+            "path": parsed.path,
+            "needle": parsed.needle,
+            "test_files": list(test_files or []),
+            "test_timeout_sec": int(test_timeout_sec),
+        }
+    )
     return (
-        "import json, pathlib, sys\n"
+        "import importlib.util, json, pathlib, subprocess, sys\n"
         f"spec = json.loads({json.dumps(spec)})\n"
-        "root = pathlib.Path(sys.argv[1]).resolve()\n"
-        "path = (root / spec['path']).resolve()\n"
-        "if root.resolve() not in path.parents and path != root.resolve():\n"
-        "    sys.stderr.write('path escapes workspace\\n')\n"
-        "    sys.exit(126)\n"
-        "if spec['kind'] == 'file_contains':\n"
-        "    if not path.is_file() or spec['needle'] not in path.read_text(encoding='utf-8'):\n"
-        "        sys.stderr.write('needle not found\\n')\n"
-        "        sys.exit(1)\n"
-        "    sys.stdout.write('file contains the expected needle\\n')\n"
+        "work = pathlib.Path(sys.argv[1]).resolve()\n"
+        "before_root = work / '.guardops_before'\n"
+        "def run_validation(target_root):\n"
+        "    path = (target_root / spec['path']).resolve()\n"
+        "    if target_root.resolve() not in path.parents and path != target_root.resolve():\n"
+        "        return False, 126, 'path escapes workspace'\n"
+        "    if spec['kind'] == 'file_contains':\n"
+        "        if not path.is_file() or spec['needle'] not in path.read_text(encoding='utf-8'):\n"
+        "            return False, 1, 'needle not found'\n"
+        "        return True, 0, 'file contains the expected needle'\n"
+        "    if spec['kind'] == 'yaml_parse':\n"
+        "        import yaml\n"
+        "        try:\n"
+        "            yaml.safe_load(path.read_text(encoding='utf-8'))\n"
+        "        except Exception as exc:\n"
+        "            return False, 1, f'yaml parse error: {exc}'\n"
+        "        return True, 0, 'yaml parsed'\n"
+        "    if spec['kind'] == 'py_compile':\n"
+        "        import py_compile\n"
+        "        try:\n"
+        "            py_compile.compile(str(path), doraise=True)\n"
+        "        except Exception as exc:\n"
+        "            return False, 1, f'py_compile error: {exc}'\n"
+        "        return True, 0, 'python compiled'\n"
+        "    return False, 126, 'unknown validation kind'\n"
+        "def run_tests(target_root):\n"
+        "    files = [f for f in spec['test_files'] if (target_root / f).is_file()]\n"
+        "    if not files:\n"
+        "        return False, '', None, ''\n"
+        "    if importlib.util.find_spec('pytest') is not None:\n"
+        "        cmd = [sys.executable, '-m', 'pytest', '-q', '--tb=short', *files]\n"
+        "        label = 'pytest -q --tb=short ' + ' '.join(files)\n"
+        "    else:\n"
+        "        cmd = [sys.executable, '-m', 'unittest', '-v', *files]\n"
+        "        label = 'python -m unittest -v ' + ' '.join(files)\n"
+        "    try:\n"
+        "        proc = subprocess.run(\n"
+        "            cmd,\n"
+        "            cwd=str(target_root),\n"
+        "            capture_output=True,\n"
+        "            text=True,\n"
+        "            timeout=spec['test_timeout_sec'],\n"
+        "            check=False,\n"
+        "        )\n"
+        "        out = (proc.stdout + proc.stderr).strip()[:4000]\n"
+        "        return True, label, proc.returncode, out\n"
+        "    except subprocess.TimeoutExpired:\n"
+        "        return True, label, 124, 'Test command timed out.'\n"
+        "before_ok = None\n"
+        "if before_root.is_dir():\n"
+        "    b_val_ok, _, _ = run_validation(before_root)\n"
+        "    b_ran, _, b_code, _ = run_tests(before_root)\n"
+        "    before_ok = bool(b_val_ok and (b_code == 0 if b_ran else True))\n"
+        "val_ok, val_code, val_out = run_validation(work)\n"
+        "tests_ran, test_cmd, test_code, test_out = run_tests(work)\n"
+        "overall_ok = bool(val_ok and (test_code == 0 if tests_ran else True))\n"
+        "meta = {\n"
+        "    'before_passed': before_ok,\n"
+        "    'validation_passed': val_ok,\n"
+        "    'tests_ran': tests_ran,\n"
+        "    'test_command': test_cmd,\n"
+        "    'test_exit_code': test_code,\n"
+        "    'test_output': test_out,\n"
+        "}\n"
+        "(work / '.guardops_result.json').write_text(json.dumps(meta), encoding='utf-8')\n"
+        "lines = [val_out]\n"
+        "if tests_ran:\n"
+        "    lines.append(f'tests ({test_cmd}): exit={test_code}')\n"
+        "    if test_out:\n"
+        "        lines.append(test_out)\n"
+        "text = chr(10).join(lines) + chr(10)\n"
+        "if overall_ok:\n"
+        "    sys.stdout.write(text)\n"
         "    sys.exit(0)\n"
-        "if spec['kind'] == 'yaml_parse':\n"
-        "    import yaml\n"
-        "    yaml.safe_load(path.read_text(encoding='utf-8'))\n"
-        "    sys.stdout.write('yaml parsed\\n')\n"
-        "    sys.exit(0)\n"
-        "if spec['kind'] == 'py_compile':\n"
-        "    import py_compile\n"
-        "    py_compile.compile(str(path), doraise=True)\n"
-        "    sys.stdout.write('python compiled\\n')\n"
-        "    sys.exit(0)\n"
-        "sys.exit(126)\n"
+        "sys.stderr.write(text)\n"
+        "sys.exit(val_code if not val_ok else (test_code or 1))\n"
+    )
+
+
+def _attach_structured_result(root: Path, result: SandboxResult, *, test_files: list[str]) -> SandboxResult:
+    """Enrich SandboxResult with before/after and test execution details from the sandbox run."""
+    meta_path = root / ".guardops_result.json"
+    if not meta_path.is_file():
+        summary = (
+            f"Sandbox exited {result.exit_code} before reporting structured test results."
+            if result.ran
+            else "Sandbox was not run."
+        )
+        return SandboxResult(
+            ran=result.ran,
+            passed=result.passed,
+            exit_code=result.exit_code,
+            output=result.output,
+            backend=result.backend,
+            summary=summary,
+        )
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return result
+
+    before_passed = meta.get("before_passed")
+    tests_ran = bool(meta.get("tests_ran"))
+    test_command = str(meta.get("test_command") or "")
+    test_exit_code = meta.get("test_exit_code")
+    test_output = str(meta.get("test_output") or "")
+    before_label = "FAIL" if before_passed is False else ("PASS" if before_passed is True else "UNKNOWN")
+    after_label = "PASS" if result.passed else "FAIL"
+    if tests_ran:
+        summary = f"Before patch: {before_label} -> After patch: {after_label} (ran patched-file validation + {test_command})."
+    elif test_files:
+        summary = f"Before patch: {before_label} -> After patch: {after_label} (patched-file validation ran; discovered tests were not runnable)."
+    else:
+        summary = f"Before patch: {before_label} -> After patch: {after_label} (patched-file validation only; no test files found in workspace snapshot)."
+    return SandboxResult(
+        ran=result.ran,
+        passed=result.passed,
+        exit_code=result.exit_code,
+        output=result.output,
+        backend=result.backend,
+        before_passed=before_passed,
+        tests_ran=tests_ran,
+        test_command=test_command,
+        test_exit_code=test_exit_code,
+        test_output=test_output,
+        summary=summary,
     )
 
 
