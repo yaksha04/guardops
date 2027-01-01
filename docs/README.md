@@ -6,6 +6,8 @@ This folder holds the technical documentation for GuardOps. Every path, route, e
 
 | Page | What it covers |
 | --- | --- |
+| [GETTING_STARTED.md](GETTING_STARTED.md) | Start here: 5-minute demo run, first triage, connecting GuardOps to your own repository, and checks that show it worked |
+| [FAQ.md](FAQ.md) | Is it safe, will it push to main, cost, what data leaves your machine, and how to turn it off |
 | [architecture.md](architecture.md) | System architecture flowchart, end-to-end triage and guardrail flowchart, human approval and draft PR sequence diagram, component breakdown, SQLite data model |
 | [security-and-guardrails.md](security-and-guardrails.md) | Threat model, secret and PII scrubbing, prompt-injection defense, fail-closed OPA gateway with an allow/deny flowchart, sandbox isolation, signed approvals, shared-deploy auth hardening |
 | [api-and-integrations.md](api-and-integrations.md) | FastAPI routes and auth flow, GitHub MCP server tools and live-mode setup, Slack MCP notifier, retry and backoff, fixture mode vs live mode |
