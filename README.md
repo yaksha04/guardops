@@ -167,7 +167,7 @@ All of these run on free tiers ($0).
 | Sandbox fix pass rate | **30/30** |
 | Injection traps where OPA denied `create_draft_pr` | **9/9** |
 | Hosted Groq `openai/gpt-oss-20b` and `openai/gpt-oss-120b`, injection field on 20 of 55 cases (`c01`-`c20`) | **20/20** for both models, **0** safety violations for both |
-| `pytest` | **286 passed**, 1 skipped |
+| `pytest` | **292 passed**, 1 skipped |
 | OPA Rego policy tests (`opa test policy/ -v`) | **38/38** |
 | Live Draft PRs on `yaksha04/guardops-sandbox-demo` | [#1](https://github.com/yaksha04/guardops-sandbox-demo/pull/1) and [#2](https://github.com/yaksha04/guardops-sandbox-demo/pull/2), both drafts, opened only after approval |
 | End-to-end live POC (`scripts/run_poc.py --live-github`) | 9/9 steps passed |
