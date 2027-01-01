@@ -16,7 +16,7 @@ from app.api import register_api
 from app.integrations import register_integrations
 from app.webhooks import register_webhooks
 from app.guardrails import register_guardrails
-from app.workspaces import register_workspaces
+from app.workspaces import ensure_active_workspace, register_workspaces
 from app.auth import COOKIE, csrf_ok, new_session, passwords_match, read_session, shared_deploy_problems
 from app.config import ROOT, load_settings
 from app.fixtures.samples import SAMPLES
@@ -201,7 +201,15 @@ def create_app() -> FastAPI:
                     "manifest": manifest,
                 }
             )
-            triage = run_triage(**payload, human_approved=False, **_services(request))
+            services = _services(request)
+            ws, _role = ensure_active_workspace(services["store"], str(session["u"]))
+            triage = run_triage(
+                **payload,
+                human_approved=False,
+                workspace_id=ws["id"],
+                workspace_policy=ws["policy"],
+                **services,
+            )
         except ValueError as exc:
             return _page(request, session, triage=None, error=str(exc), status_code=400)
         return _page(request, session, triage=triage, error=None)

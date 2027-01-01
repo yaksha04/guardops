@@ -25,6 +25,7 @@ from app.scrubber import redact_secrets, scrub_log, strip_controls
 from app.guardrails import calculate_token_cost, evaluate_guardrails, normalize_failure_signature
 from app.telemetry import TelemetryStore
 from app.verification import verify_patch_pre_pr
+from app.workspaces import resolve_workspace_llm_settings
 from app.tools.broker import ActorContext, ToolBroker
 from mcp_servers.github_readonly.tools import GitHubTools
 
@@ -78,8 +79,22 @@ def run_triage(
         branch=branch or "fix/unspecified",
         rag_hits=rag_hits,
     )
+    effective_settings, llm_source = (
+        resolve_workspace_llm_settings(store, workspace_id, settings)
+        if llm is None
+        else (
+            settings,
+            {
+                "source": "injected",
+                "provider": "injected",
+                "model": settings.llm_model_v2 if model_slot == "v2" else settings.llm_model_v1,
+                "api_base": settings.llm_api_base,
+                "key_hint": "",
+            },
+        )
+    )
     actor = ReactActor(
-        settings=settings,
+        settings=effective_settings,
         broker=ToolBroker(opa, memory, {}),
         contract=contract,
         llm=llm,
@@ -218,6 +233,7 @@ def run_triage(
             "cost_usd": token_cost,
             "model": result.model or result.mode,
         },
+        "llm_source": llm_source,
         "flaky": {
             "signature": sig_info["signature"],
             "test_name": sig_info["test_name"],
