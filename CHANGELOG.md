@@ -4,6 +4,14 @@ Notable changes to GuardOps. Each entry names the pull request that shipped it.
 
 ## Unreleased
 
+- **PR #71** Wire encrypted workspace BYOK API keys, provider defaults, and models into diagnosis without leaking secrets.
+- **PR #72** Run before/after checks and discovered Python repo tests inside the sandbox, reporting honest Before FAIL -> After PASS results.
+- **PR #74** Fetch real failing repository files from GitHub on webhooks (using samples only in FIXTURE_MODE/simulated runs) and route webhooks to the owning workspace.
+- **PR #75** Target Draft PRs at the branch where the CI failure happened instead of always hardcoding `main`.
+- **PR #76** Enforce the workspace `require_sandbox_pass` checkbox in OPA (`policy/guardops.rego`, 41/41 tests) and Draft PR approval.
+- **PR #77** Enforce GuardOps workspace RBAC and audit logging on the real Slack interactive Approve/Reject endpoint.
+- Label ROI `estimated_hours_saved` explicitly as an estimate with its formula in both API and dashboard UI.
+
 - **PR #53** Pre-PR verification now blocks `rm -rf /` when it ends a line, with edge-case tests for skipped, invalid, and no-op diffs, syntax checks, dangerous commands, and failed sandbox runs.
 - **PR #54** Tests for guardrails API access control and validation: circuit breaker reset, flaky quarantine, ROI reconciliation, and settings limits.
 - **PR #55** Tests for `/health`, sample incidents, recent triages, activity, API logout, and triage lookup.
