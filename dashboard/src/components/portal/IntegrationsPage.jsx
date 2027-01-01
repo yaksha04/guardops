@@ -22,6 +22,7 @@ export default function IntegrationsPage({
         <div>
           <h1>Integrations &amp; Slack</h1>
           <p>Connect GitHub and Slack with one click each, instead of pasting tokens and webhook URLs by hand.</p>
+          <p className="page-helper">Both are optional. The demo works without them; setup steps for your own repository are in the Getting started guide.</p>
         </div>
       </div>
 

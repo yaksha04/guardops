@@ -58,6 +58,7 @@ export default function WebhooksPage({ csrf, webhookData, busy, onSimulateGithub
         <div>
           <h1>CI &amp; Webhooks</h1>
           <p>When a build fails, GuardOps can diagnose it automatically in the background. It alerts you, but never opens a PR without your approval.</p>
+          <p className="page-helper">New here? Click <strong>Run Test Event</strong> on any source to see a delivery arrive. To receive real GitHub events, your GuardOps needs a public HTTPS URL.</p>
         </div>
         <div className="page-head-pills">
           <span className={`pill ${config?.secret_configured ? "good" : "warn"}`}>
