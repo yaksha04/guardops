@@ -1487,6 +1487,8 @@ class TelemetryStore:
             "total_tokens": total_tokens,
             "total_cost_usd": total_cost,
             "estimated_hours_saved": hours_saved,
+            "hours_saved_is_estimate": True,
+            "hours_saved_formula": "approved_count * 0.35h + flaky_suppressed_count * 0.15h",
         }
 
     @staticmethod
