@@ -107,10 +107,22 @@ allow if {
 	tier2_gates
 }
 
+require_sandbox_pass if {
+	not (input.workspace_policy.require_sandbox_pass == false)
+}
+
+sandbox_requirement_met if {
+	input.sandbox_passed == true
+}
+
+sandbox_requirement_met if {
+	not require_sandbox_pass
+}
+
 allow if {
 	input.action == "create_draft_pr"
 	tier2_gates
-	input.sandbox_passed == true
+	sandbox_requirement_met
 	not guardrail_flaky_suppressed
 }
 
@@ -201,6 +213,7 @@ reasons contains "flaky_suppressed" if {
 reasons contains "sandbox_required" if {
 	not allow
 	input.action == "create_draft_pr"
+	require_sandbox_pass
 	not (input.sandbox_passed == true)
 }
 

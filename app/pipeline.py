@@ -310,13 +310,22 @@ def open_draft_pr(
         workspace_policy=eff_policy,
         guardrails=recheck_guardrails,
     )
-    if not decision.allow:
+    require_sandbox = bool((eff_policy or {}).get("require_sandbox_pass", True))
+    if not decision.allow or (require_sandbox and not sandbox.passed):
+        reasons = list(decision.reasons) if not decision.allow else ["sandbox_required"]
+        if require_sandbox and not sandbox.passed and "sandbox_required" not in reasons:
+            reasons.append("sandbox_required")
+        error_msg = (
+            "Sandbox verification pass is required by workspace policy before opening a Draft PR."
+            if "sandbox_required" in reasons
+            else "policy denied"
+        )
         stored["policy_if_approved"] = {
             **stored.get("policy_if_approved", {}),
-            "create_draft_pr": _decision_dict(decision),
+            "create_draft_pr": {"allow": False, "reasons": reasons, "fail_closed": decision.fail_closed},
         }
         store.save_triage(triage_id, stored)
-        return {"ok": False, "error": "policy denied", "reasons": list(decision.reasons), "triage": stored}
+        return {"ok": False, "error": error_msg, "reasons": reasons, "triage": stored}
     try:
         changed = _changed_files(stored["workspace"], fix)
     except PatchError as exc:
