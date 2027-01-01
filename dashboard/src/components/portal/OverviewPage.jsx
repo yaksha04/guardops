@@ -41,7 +41,7 @@ export default function OverviewPage({
     {
       label: "Avg MTTR",
       value: roi ? `${roi.avg_mttr_seconds}s` : "—",
-      note: roi ? `~${roi.estimated_hours_saved}h saved` : "Time to a verified fix",
+      note: roi ? `Est. ~${roi.estimated_hours_saved}h saved (estimate: ${roi.hours_saved_formula || "approved_count * 0.35h + flaky_suppressed_count * 0.15h"})` : "Time to a verified fix",
     },
     {
       label: "Total Spend",
