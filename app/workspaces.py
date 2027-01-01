@@ -9,19 +9,33 @@ import io
 import json
 import re
 import uuid
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
 from app.auth import COOKIE, csrf_ok, read_session
+from app.config import Settings
 from app.scrubber import redact_secrets
 from app.telemetry import TelemetryStore
 
 VALID_ROLES = frozenset({"owner", "approver", "viewer"})
 VALID_BYOK_PROVIDERS = frozenset({"none", "groq", "openai", "anthropic"})
+
+DEFAULT_BYOK_API_BASES: dict[str, str] = {
+    "groq": "https://api.groq.com/openai/v1",
+    "openai": "https://api.openai.com/v1",
+    "anthropic": "https://api.anthropic.com/v1",
+}
+
+DEFAULT_BYOK_MODELS: dict[str, str] = {
+    "groq": "openai/gpt-oss-120b",
+    "openai": "gpt-4o-mini",
+    "anthropic": "claude-3-5-haiku-latest",
+}
 
 DEFAULT_POLICY: dict[str, Any] = {
     "protected_branches": ["main", "master", "production"],
@@ -68,6 +82,65 @@ def decrypt_api_key(ciphertext: str, *, secret_key: str) -> str:
 def sanitize_workspace(ws: dict[str, Any]) -> dict[str, Any]:
     """Strip internal encrypted key column before returning any workspace dict."""
     return {k: v for k, v in ws.items() if not str(k).startswith("_")}
+
+
+def resolve_workspace_llm_settings(
+    store: TelemetryStore | None,
+    workspace_id: str | None,
+    settings: Settings,
+) -> tuple[Settings, dict[str, Any]]:
+    """Return effective LLM Settings and non-secret metadata for a workspace.
+
+    When the workspace has a valid encrypted BYOK key, decrypt it in memory only
+    and build a derived Settings object using that key, provider API base, and
+    model. Never include the decrypted key in the returned metadata. Falls back
+    to the default Settings if BYOK is unconfigured or cannot be decrypted.
+    """
+    default_meta: dict[str, Any] = {
+        "source": "default",
+        "provider": "default",
+        "model": settings.llm_model_v2,
+        "api_base": settings.llm_api_base,
+        "key_hint": "",
+    }
+    if store is None or not workspace_id:
+        return settings, default_meta
+
+    ws = store.get_workspace(workspace_id)
+    if not ws:
+        return settings, default_meta
+
+    byok = ws.get("byok") or {}
+    provider = str(byok.get("provider") or "none").strip().lower()
+    key_enc = str(ws.get("_byok_key_enc") or "")
+    if provider == "none" or provider not in DEFAULT_BYOK_API_BASES or not key_enc:
+        return settings, default_meta
+
+    try:
+        decrypted_key = decrypt_api_key(key_enc, secret_key=settings.secret_key).strip()
+    except (InvalidToken, ValueError):
+        return settings, default_meta
+
+    if not decrypted_key:
+        return settings, default_meta
+
+    api_base = (str(byok.get("api_base") or "").strip() or DEFAULT_BYOK_API_BASES[provider]).rstrip("/")
+    model = str(byok.get("model") or "").strip() or DEFAULT_BYOK_MODELS[provider]
+    effective = replace(
+        settings,
+        llm_api_key=decrypted_key,
+        llm_api_base=api_base,
+        llm_model_v1=model,
+        llm_model_v2=model,
+    )
+    meta: dict[str, Any] = {
+        "source": "byok",
+        "provider": provider,
+        "model": model,
+        "api_base": api_base,
+        "key_hint": str(byok.get("key_hint") or ""),
+    }
+    return effective, meta
 
 
 def validate_policy(raw: dict[str, Any]) -> dict[str, Any]:
