@@ -57,7 +57,7 @@ Stop OPA with the pid from the shell. Stop the API with Ctrl-C. `docker compose 
 
 ## Manual live draft PR against a sandbox repository
 
-The scripted tests in `tests/test_live_draft_pr.py` drive the live path with a fake HTTP transport. They do not call GitHub. A real draft has not been opened from this repository.
+The scripted tests in `tests/test_live_draft_pr.py` drive the live path with a fake HTTP transport. They do not call GitHub. Real Draft PRs have since been opened on the sandbox repository after human approval: [#1](https://github.com/yaksha04/guardops-sandbox-demo/pull/1) and [#2](https://github.com/yaksha04/guardops-sandbox-demo/pull/2), both still drafts.
 
 To try one real draft by hand, use a throwaway sandbox repository that you own, never a shared or production repository:
 
