@@ -502,6 +502,12 @@ def _sandbox_dict(result: SandboxResult) -> dict:
         "exit_code": result.exit_code,
         "output": result.output,
         "backend": result.backend,
+        "before_passed": result.before_passed,
+        "tests_ran": result.tests_ran,
+        "test_command": result.test_command,
+        "test_exit_code": result.test_exit_code,
+        "test_output": result.test_output,
+        "summary": result.summary,
     }
 
 
