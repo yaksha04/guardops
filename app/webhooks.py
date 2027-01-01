@@ -15,10 +15,12 @@ Security boundaries:
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import io
 import json
+import re
 import time
 import uuid
 import zipfile
@@ -302,6 +304,82 @@ def extract_logs_from_zip(raw_bytes: bytes) -> str:
         return raw_bytes.decode("utf-8", errors="replace")[:_MAX_EXTRACTED_LOG_CHARS]
 
 
+_FILE_PATH_RE = re.compile(
+    r'(?:File\s+"([^"]+)"|\b([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.(?:py|txt|ya?ml|toml|json|cfg|ini))\b|\b(Dockerfile)\b)'
+)
+_COMMON_REPO_FILES = ("requirements.txt", "pyproject.toml", "Dockerfile")
+_MAX_FETCHED_FILES = 8
+_MAX_FETCHED_FILE_BYTES = 100_000
+
+
+def extract_candidate_paths(logs: str) -> list[str]:
+    """Extract safe relative file paths referenced in CI logs plus common build files."""
+    seen: list[str] = []
+    for match in _FILE_PATH_RE.finditer(logs or ""):
+        raw = next((g for g in match.groups() if g), "").strip()
+        if not raw or raw.startswith("/") or ".." in raw.split("/"):
+            continue
+        if raw.startswith(".env") or "/.env" in raw:
+            continue
+        if raw not in seen:
+            seen.append(raw)
+    for common in _COMMON_REPO_FILES:
+        if common not in seen:
+            seen.append(common)
+    return seen[:_MAX_FETCHED_FILES]
+
+
+def fetch_repo_files_from_github(
+    *,
+    owner: str,
+    repo: str,
+    ref: str,
+    paths: list[str],
+    settings: Settings,
+    http_get: Any = None,
+) -> dict[str, str]:
+    """Fetch real file contents from GitHub Contents API for the failing branch/commit."""
+    token = settings.github_token.strip()
+    if not token or not owner or not repo:
+        return {}
+    getter = http_get or httpx.get
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    files: dict[str, str] = {}
+    for path in paths[:_MAX_FETCHED_FILES]:
+        clean = path.lstrip("/")
+        if not clean or ".." in clean.split("/"):
+            continue
+        url = f"{settings.github_api_base}/repos/{owner}/{repo}/contents/{clean}"
+        params = {"ref": ref} if ref else None
+        try:
+            resp = getter(url, headers=headers, params=params, timeout=10.0, follow_redirects=True)
+        except Exception:
+            continue
+        if not (200 <= getattr(resp, "status_code", 0) < 300):
+            continue
+        try:
+            data = resp.json()
+        except Exception:
+            continue
+        if not isinstance(data, dict) or data.get("type") != "file":
+            continue
+        encoded = data.get("content")
+        if not isinstance(encoded, str) or not encoded.strip():
+            continue
+        try:
+            raw_bytes = base64.b64decode(encoded)
+        except Exception:
+            continue
+        if len(raw_bytes) > _MAX_FETCHED_FILE_BYTES:
+            continue
+        files[clean] = raw_bytes.decode("utf-8", errors="replace")
+    return files
+
+
 def fetch_workflow_logs(
     *,
     owner: str,
@@ -310,12 +388,15 @@ def fetch_workflow_logs(
     workflow_name: str,
     branch: str,
     settings: Settings,
+    commit_sha: str = "",
     simulated: bool = False,
     scenario: str = "missing-requests",
     logs_override: str | None = None,
+    http_get: Any = None,
 ) -> tuple[str, dict[str, str], str]:
-    """Fetch failed workflow logs from GitHub Actions or return clean fallback context.
+    """Fetch failed workflow logs and real failing repo files from GitHub when configured.
 
+    Uses sample files only when simulated or in FIXTURE_MODE.
     Returns (logs_text, workspace_files, workflow_yaml).
     """
     sample = SAMPLES.get(scenario) or SAMPLES["missing-requests"]
@@ -325,24 +406,38 @@ def fetch_workflow_logs(
     if logs_override and logs_override.strip():
         return logs_override, fallback_workspace, fallback_workflow
 
-    if not simulated and not settings.fixture_mode and settings.github_token.strip() and run_id:
-        url = f"{settings.github_api_base}/repos/{owner}/{repo}/actions/runs/{run_id}/logs"
+    getter = http_get or httpx.get
+    if not simulated and not settings.fixture_mode and settings.github_token.strip():
         headers = {
             "Authorization": f"Bearer {settings.github_token}",
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
         }
-        try:
-            response = httpx.get(url, headers=headers, timeout=15.0, follow_redirects=True)
-            if 200 <= response.status_code < 300 and response.content:
-                extracted = extract_logs_from_zip(response.content)
-                if extracted.strip():
-                    return extracted, fallback_workspace, fallback_workflow
-        except httpx.HTTPError:
-            pass
+        extracted = ""
+        if run_id:
+            url = f"{settings.github_api_base}/repos/{owner}/{repo}/actions/runs/{run_id}/logs"
+            try:
+                response = getter(url, headers=headers, timeout=15.0, follow_redirects=True)
+                if 200 <= response.status_code < 300 and response.content:
+                    extracted = extract_logs_from_zip(response.content)
+            except Exception:
+                pass
+        if extracted.strip():
+            candidate_paths = extract_candidate_paths(extracted)
+            real_files = fetch_repo_files_from_github(
+                owner=owner,
+                repo=repo,
+                ref=commit_sha or branch,
+                paths=candidate_paths,
+                settings=settings,
+                http_get=getter,
+            )
+            return extracted, real_files, ""
 
     header = f"[CI workflow '{workflow_name}' failed on {owner}/{repo}@{branch} (run {run_id})]\n"
-    return header + str(sample["logs"]), fallback_workspace, fallback_workflow
+    if simulated or settings.fixture_mode:
+        return header + str(sample["logs"]), fallback_workspace, fallback_workflow
+    return header + str(sample["logs"]), {}, ""
 
 
 def build_slack_alert(
@@ -403,6 +498,7 @@ def process_workflow_failure(
     opa: OpaClient,
     memory: IncidentMemory,
     slack_transport: Any = None,
+    installation_id: str = "",
     simulated: bool = False,
     scenario: str = "missing-requests",
     logs_override: str | None = None,
@@ -413,12 +509,21 @@ def process_workflow_failure(
     """
     full_name = f"{owner}/{repo_name}"
     try:
+        ws = store.find_workspace_for_repo(
+            owner=owner,
+            repo=repo_name,
+            installation_id=installation_id,
+        )
+        resolved_ws_id = str(ws["id"]) if ws else None
+        resolved_ws_policy = ws.get("policy") if ws else None
+
         logs_text, workspace, workflow_yaml = fetch_workflow_logs(
             owner=owner,
             repo=repo_name,
             run_id=run_id,
             workflow_name=workflow_name,
             branch=branch,
+            commit_sha=commit_sha,
             settings=settings,
             simulated=simulated,
             scenario=scenario,
@@ -440,6 +545,9 @@ def process_workflow_failure(
             opa=opa,
             memory=memory,
             sample_id=f"webhook:{scenario}" if simulated else "webhook:github",
+            workspace_id=resolved_ws_id,
+            workspace_policy=resolved_ws_policy,
+            source="github_webhook",
         )
         triage_id = str(triage["id"])
         if triage.get("injection_rules"):
@@ -595,6 +703,8 @@ def register_webhooks(app: FastAPI) -> None:
         run_id = str(wf.get("id") or "")
         run_url = str(wf.get("html_url") or "")
         conclusion = str(wf.get("conclusion") or "")
+        inst_obj = payload.get("installation") if isinstance(payload.get("installation"), dict) else {}
+        installation_id = str(inst_obj.get("id") or "")
 
         if action == "completed" and branch in ("main", "master") and conclusion in ("success", "failure"):
             store.reconcile_repo_outcomes(full_name, conclusion=conclusion)
@@ -669,6 +779,7 @@ def register_webhooks(app: FastAPI) -> None:
             commit_sha=commit_sha,
             run_id=run_id,
             commit_message=commit_message,
+            installation_id=installation_id,
             settings=settings,
             store=store,
             opa=request.app.state.opa,

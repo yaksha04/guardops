@@ -680,6 +680,60 @@ class TelemetryStore:
             row = conn.execute("SELECT * FROM workspaces WHERE id = ?", (workspace_id,)).fetchone()
         return self._workspace_row_to_dict(row)
 
+    def find_workspace_for_repo(
+        self,
+        *,
+        owner: str,
+        repo: str,
+        installation_id: str = "",
+    ) -> dict | None:
+        """Resolve which workspace owns an incoming repo or GitHub App installation.
+
+        Checks:
+        1. Matching GitHub App installation (by external_id or account_name) whose meta has workspace_id.
+        2. Workspace whose slug matches owner/repo, repo, or owner, or whose policy lists the repo.
+        3. Falls back to the 'default' workspace if present.
+        """
+        full_lower = f"{owner}/{repo}".strip("/").lower()
+        owner_lower = owner.strip().lower()
+        repo_lower = repo.strip().lower()
+        slug_full = f"{owner_lower}-{repo_lower}".strip("-")
+
+        if installation_id or owner_lower:
+            for inst in self.list_installations("github", limit=100):
+                ext_match = bool(installation_id and str(inst.get("external_id") or "") == str(installation_id))
+                acct_match = bool(owner_lower and str(inst.get("account_name") or "").strip().lower() == owner_lower)
+                if ext_match or acct_match:
+                    meta = inst.get("meta") if isinstance(inst.get("meta"), dict) else {}
+                    ws_id = str(meta.get("workspace_id") or "").strip()
+                    if ws_id:
+                        ws = self.get_workspace(ws_id)
+                        if ws is not None:
+                            return ws
+
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM workspaces ORDER BY created_at ASC").fetchall()
+        workspaces = [self._workspace_row_to_dict(r) for r in rows]
+
+        for ws in workspaces:
+            pol = ws.get("policy") or {}
+            repos = pol.get("repos")
+            if isinstance(repos, list):
+                lowered = {str(item).strip().lower() for item in repos}
+                if full_lower in lowered or repo_lower in lowered:
+                    return ws
+
+        for ws in workspaces:
+            slug = str(ws.get("slug") or "").strip().lower()
+            name_lower = str(ws.get("name") or "").strip().lower()
+            if slug in (slug_full, repo_lower, owner_lower) or name_lower in (full_lower, repo_lower, owner_lower):
+                return ws
+
+        for ws in workspaces:
+            if ws.get("id") == "default":
+                return ws
+        return workspaces[0] if workspaces else None
+
     def get_workspace(self, workspace_id: str) -> dict | None:
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM workspaces WHERE id = ?", (workspace_id,)).fetchone()
