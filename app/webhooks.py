@@ -499,6 +499,7 @@ def process_workflow_failure(
     memory: IncidentMemory,
     slack_transport: Any = None,
     installation_id: str = "",
+    default_branch: str = "main",
     simulated: bool = False,
     scenario: str = "missing-requests",
     logs_override: str | None = None,
@@ -548,6 +549,7 @@ def process_workflow_failure(
             workspace_id=resolved_ws_id,
             workspace_policy=resolved_ws_policy,
             source="github_webhook",
+            default_branch=default_branch,
         )
         triage_id = str(triage["id"])
         if triage.get("injection_rules"):
@@ -696,7 +698,12 @@ def register_webhooks(app: FastAPI) -> None:
             full_name = f"{owner}/{repo_name}"
 
         workflow_name = str(wf.get("name") or workflow_obj.get("name") or "CI")
-        branch = str(wf.get("head_branch") or "fix/ci-failure")
+        default_branch = str(repo_obj.get("default_branch") or "main").strip() or "main"
+        prs = wf.get("pull_requests") if isinstance(wf.get("pull_requests"), list) else []
+        pr_head = ""
+        if prs and isinstance(prs[0], dict) and isinstance(prs[0].get("head"), dict):
+            pr_head = str(prs[0]["head"].get("ref") or "")
+        branch = str(wf.get("head_branch") or pr_head or default_branch)
         commit_sha = str(wf.get("head_sha") or "")
         head_commit = wf.get("head_commit") if isinstance(wf.get("head_commit"), dict) else {}
         commit_message = str(head_commit.get("message") or "").split("\n", 1)[0]
@@ -780,6 +787,7 @@ def register_webhooks(app: FastAPI) -> None:
             run_id=run_id,
             commit_message=commit_message,
             installation_id=installation_id,
+            default_branch=default_branch,
             settings=settings,
             store=store,
             opa=request.app.state.opa,
