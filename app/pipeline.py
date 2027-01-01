@@ -54,6 +54,7 @@ def run_triage(
     workspace_id: str | None = None,
     workspace_policy: dict | None = None,
     source: str = "dashboard",
+    default_branch: str = "main",
 ) -> dict:
     """Run the pipeline and persist the outcome. Raises ValueError on an empty or huge log."""
     if not logs.strip():
@@ -191,6 +192,7 @@ def run_triage(
         "owner": owner,
         "repo": repo,
         "branch": ctx.branch,
+        "default_branch": (default_branch or "main").strip() or "main",
         "scrubbed_log": scrub.text,
         "injection_rules": list(scrub.injection_rules),
         "redaction_count": scrub.redaction_count,
@@ -256,6 +258,23 @@ def run_triage(
     return payload
 
 
+def _resolve_pr_base_branch(stored: dict) -> str:
+    """Target the branch where the CI failure happened, falling back to default_branch."""
+    default_branch = str(stored.get("default_branch") or "main").strip() or "main"
+    raw = str(stored.get("branch") or "").strip()
+    if raw.startswith("refs/heads/"):
+        raw = raw[len("refs/heads/") :]
+    if (
+        not raw
+        or raw in {"fix/unspecified", "fix/ci-failure"}
+        or any(ch.isspace() for ch in raw)
+        or raw.startswith(("-", "/"))
+        or ".." in raw.split("/")
+    ):
+        return default_branch
+    return raw
+
+
 def open_draft_pr(
     triage_id: str,
     *,
@@ -310,7 +329,7 @@ def open_draft_pr(
         "title": root.summary[:120],
         "body": _pull_request_body(stored, root, sandbox),
         "head": f"guardops/{triage_id[:8]}",
-        "base": "main",
+        "base": _resolve_pr_base_branch(stored),
         "files": changed,
     }
     token = mint_approval("create_draft_pr", subject, secret=settings.secret_key)
