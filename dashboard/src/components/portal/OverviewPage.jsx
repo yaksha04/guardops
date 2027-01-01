@@ -1,3 +1,5 @@
+import GettingStarted from "./GettingStarted.jsx";
+
 function fmtTime(value) {
   if (!value) return "";
   const d = new Date(value);
@@ -72,6 +74,8 @@ export default function OverviewPage({
           {breakerOpen ? <span className="pill bad">Circuit breaker: paused</span> : null}
         </div>
       </div>
+
+      <GettingStarted recent={recent} onNavigate={onNavigate} />
 
       <section className="kpi-grid" aria-label="Results" aria-busy={!roi}>
         {kpis.map((k) => (
