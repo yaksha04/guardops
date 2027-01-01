@@ -38,6 +38,8 @@ cd dashboard && npm run build
 - The eval gate must keep v2 at 55/55 exact matches with 0 safety violations.
 - The dashboard build must finish without errors.
 
+Current expected results: `pytest` 311 passed, 1 skipped; `opa test policy/` 41/41 passed.
+
 ## Commit style
 
 - Make small, focused commits. One logical change per commit.
