@@ -56,6 +56,7 @@ export default function ResultPanel({ triage, busy, slackBusy = false, onApprove
           <p className="muted">Triage {triage.id}</p>
           <h2>{triage.root_cause.category}</h2>
           <p>{triage.root_cause.summary}</p>
+          {triage.patch_note ? <p className="muted">{triage.patch_note}</p> : null}
         </div>
         <div className="metrics">
           <Metric label="Evidence" value={String(triage.root_cause.confidence)} note="Not a production accuracy rate" />

@@ -213,6 +213,8 @@ def run_triage(
             for hit in rag_hits
         ],
         "mode": result.mode,
+        "patch_source": result.patch_source,
+        "patch_note": result.patch_note,
         "steps": [
             {
                 "step": step.step,
