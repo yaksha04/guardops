@@ -601,17 +601,63 @@ def register_integrations(app: FastAPI) -> None:
         user_obj = payload_dict.get("user") or {}
         actor = str(user_obj.get("username") or user_obj.get("id") or "slack-user")
         actor, _ = redact_secrets(actor)
+        slack_user_id = str(user_obj.get("id") or "").strip()
+
+        store = request.app.state.store
+        eff_ws = None
+        if action_id in ("guardops_approve_pr", "guardops_reject_pr") and triage_id:
+            stored = store.load_triage(triage_id)
+            if stored is not None:
+                triage_ws_id = stored.get("workspace_id")
+                if triage_ws_id:
+                    eff_ws = store.get_workspace(str(triage_ws_id))
+                else:
+                    eff_ws = store.find_workspace_for_repo(
+                        owner=str(stored.get("owner") or ""),
+                        repo=str(stored.get("repo") or ""),
+                    )
+                caller_role = None
+                if eff_ws is not None:
+                    caller_role = store.get_member_role(eff_ws["id"], actor)
+                    if caller_role is None and slack_user_id:
+                        caller_role = store.get_member_role(eff_ws["id"], slack_user_id)
+                if not can_approve(caller_role):
+                    record_rbac_denial(
+                        store,
+                        workspace_id=eff_ws["id"] if eff_ws else None,
+                        username=actor,
+                        role=caller_role,
+                        attempted_action=f"slack_{action_id}",
+                        triage_id=triage_id,
+                    )
+                    denial_text = (
+                        f"GuardOps RBAC denied: @{actor} does not have approver or owner permissions "
+                        "for this workspace. Ask a workspace owner to grant the approver role."
+                    )
+                    return JSONResponse(
+                        {
+                            "ok": False,
+                            "decision": "rbac_denied",
+                            "error": "Forbidden: approver or owner role required for Slack approve/reject actions.",
+                            "reasons": ["rbac_denied"],
+                            "replace_original": False,
+                            "text": denial_text,
+                        },
+                        status_code=403,
+                    )
 
         outcome = handle_slack_action(
             action_id=action_id,
             triage_id=triage_id,
             actor=actor,
             settings=settings,
-            store=request.app.state.store,
+            store=store,
             opa=request.app.state.opa,
             memory=request.app.state.memory,
             github=request.app.state.github,
             channel="slack",
+            workspace_id=eff_ws["id"] if eff_ws else None,
+            workspace_policy=eff_ws["policy"] if eff_ws else None,
         )
         slack_resp = dict(outcome["slack_response"])
         slack_resp["ok"] = outcome["ok"]

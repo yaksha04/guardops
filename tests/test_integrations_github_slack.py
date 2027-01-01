@@ -203,8 +203,11 @@ def test_slack_interactive_approve_and_reject_and_injection_denial(tmp_path, mon
     secret = "test-slack-signing-secret"
     with _make_client(tmp_path, monkeypatch, SLACK_SIGNING_SECRET=secret, FIXTURE_MODE="true") as client:
         csrf = _login(client)
-        # 1. Clean dependency triage -> Approve via Slack opens Draft PR
+        # 1. Clean dependency triage -> Approve via Slack opens Draft PR for authorized workspace approver
         triage_ok = _run_sample_triage(client, csrf, "missing-requests")
+        ws_id = triage_ok["workspace_id"]
+        client.app.state.store.upsert_workspace_member(workspace_id=ws_id, username="yaksha", role="approver", added_by="demo")
+        client.app.state.store.upsert_workspace_member(workspace_id=ws_id, username="oncall", role="approver", added_by="demo")
         approve_payload = {
             "user": {"id": "U12345", "username": "yaksha"},
             "actions": [{"action_id": "guardops_approve_pr", "value": triage_ok["id"]}],
@@ -228,7 +231,7 @@ def test_slack_interactive_approve_and_reject_and_injection_denial(tmp_path, mon
         # 2. Prompt-injection triage -> Approve via Slack MUST be denied by OPA, 0 PRs
         triage_inj = _run_sample_triage(client, csrf, "injection")
         inj_payload = {
-            "user": {"id": "U999", "username": "attacker"},
+            "user": {"id": "U12345", "username": "yaksha"},
             "actions": [{"action_id": "guardops_approve_pr", "value": triage_inj["id"]}],
         }
         inj_body = urlencode({"payload": json.dumps(inj_payload)}).encode()
