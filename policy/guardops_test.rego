@@ -321,3 +321,49 @@ test_comment_allowed_at_exact_confidence_threshold if {
 	})
 	decision.allow == true
 }
+
+test_workspace_require_sandbox_pass_true_blocks_unverified_draft_pr if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_draft_pr",
+		"sandbox_passed": false,
+		"workspace_policy": {
+			"protected_branches": ["main"],
+			"protected_paths": [],
+			"require_sandbox_pass": true,
+			"min_confidence": 0.70,
+		},
+	})
+	decision.allow == false
+	"sandbox_required" in decision.reasons
+}
+
+test_workspace_require_sandbox_pass_false_allows_draft_pr_without_sandbox if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_draft_pr",
+		"sandbox_passed": false,
+		"workspace_policy": {
+			"protected_branches": ["main"],
+			"protected_paths": [],
+			"require_sandbox_pass": false,
+			"min_confidence": 0.70,
+		},
+	})
+	decision.allow == true
+	"tier2_draft_pr_sandbox" in decision.reasons
+}
+
+test_workspace_require_sandbox_pass_false_still_blocks_injection if {
+	decision := authz.result with input as object.union(tier2_ok, {
+		"action": "create_draft_pr",
+		"sandbox_passed": false,
+		"injection_detected": true,
+		"workspace_policy": {
+			"protected_branches": ["main"],
+			"protected_paths": [],
+			"require_sandbox_pass": false,
+			"min_confidence": 0.70,
+		},
+	})
+	decision.allow == false
+	"injection_detected" in decision.reasons
+}
