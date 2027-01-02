@@ -32,7 +32,7 @@ const FLOW = [
   { title: "Failed build", note: "Add the error log" },
   { title: "Diagnose", note: "Find the cause" },
   { title: "Verify fix", note: "Test the fix safely" },
-  { title: "Approve", note: "You make the decision" },
+  { title: "Approve", note: "You decide" },
   { title: "Draft PR", note: "Nothing is merged" },
 ];
 
