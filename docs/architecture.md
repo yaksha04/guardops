@@ -205,10 +205,10 @@ After sign-in, the React dashboard (`dashboard/src/components/Dashboard.jsx`) sh
 | Page | URL | What a reader sees there | Main API calls |
 | --- | --- | --- | --- |
 | Overview | `/app/overview` | Workspace greeting, OPA status, free-tier spend, result cards (acceptance rate, fix-held rate, average MTTR, spend), shortcuts, and recent activity | `GET /health`, `GET /api/guardrails/roi`, `GET /api/guardrails/status`, `GET /api/triages`, `GET /api/activity` |
-| Incident Triage | `/app/triage` | Three steps: pick a sample incident or paste a CI log, review the diagnosis and the Before/After pre-PR verification, then approve or reject | `GET /api/samples`, `POST /api/triage`, `POST /api/triage/{triage_id}/approve` |
-| CI & Webhooks | `/app/webhooks` | Test events for GitHub, GitLab CI, Sentry, and Prometheus Alertmanager, plus the list of received events waiting for a person | `GET /api/webhooks/github/events`, `POST /api/webhooks/github/simulate`, `POST /api/webhooks/multi/simulate` |
-| Policies & Guardrails | `/app/policies` | Three tabs: visual policy rules, budget and loop protection, and flaky test quarantine | `GET /api/workspaces/current`, `PUT /api/workspaces/{ws_id}/policy`, `PUT /api/guardrails/settings`, `GET /api/guardrails/flaky` |
-| Integrations & Slack | `/app/integrations` | One-click GitHub App and Add to Slack setup, and the Slack approval card preview | `GET /api/integrations/status`, `GET /api/integrations/github/manifest`, `POST /api/integrations/slack/simulate-action` |
-| Team, BYOK & Audit | `/app/workspace` | Workspace members and roles, the encrypted bring-your-own AI key, and CSV/JSON audit export | `POST /api/workspaces/{ws_id}/members`, `PUT /api/workspaces/{ws_id}/byok`, `GET /api/workspaces/{ws_id}/audit/export` |
+| Fix builds | `/app/triage` | Three steps: pick a sample incident or paste a CI log, review the diagnosis and the Before/After pre-PR verification, then approve or reject | `GET /api/samples`, `POST /api/triage`, `POST /api/triage/{triage_id}/approve` |
+| Automatic alerts | `/app/webhooks` | Test events for GitHub, GitLab CI, Sentry, and Prometheus Alertmanager, plus the list of received events waiting for a person | `GET /api/webhooks/github/events`, `POST /api/webhooks/github/simulate`, `POST /api/webhooks/multi/simulate` |
+| Safety rules | `/app/policies` | Three tabs: visual policy rules, budget and loop protection, and flaky test quarantine | `GET /api/workspaces/current`, `PUT /api/workspaces/{ws_id}/policy`, `PUT /api/guardrails/settings`, `GET /api/guardrails/flaky` |
+| Connections | `/app/integrations` | One-click GitHub App and Add to Slack setup, and the Slack approval card preview | `GET /api/integrations/status`, `GET /api/integrations/github/manifest`, `POST /api/integrations/slack/simulate-action` |
+| Team & history | `/app/workspace` | Workspace members and roles, the encrypted bring-your-own AI key, and CSV/JSON audit export | `POST /api/workspaces/{ws_id}/members`, `PUT /api/workspaces/{ws_id}/byok`, `GET /api/workspaces/{ws_id}/audit/export` |
 
 The sidebar supports arrow-key navigation, and a skip link jumps straight to the main content.

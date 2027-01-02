@@ -56,7 +56,7 @@ Choose **New user** and create an account, or choose **Existing user** and use t
 
 ## Can GitHub send webhooks to my laptop?
 
-No. GitHub must reach a public HTTPS URL. Deploy GuardOps (for example on a free Render web service) before adding the webhook, or use GuardOps by pasting failed logs on **Incident Triage**. Locally you can use **Run Test Event** on **CI & Webhooks**.
+No. GitHub must reach a public HTTPS URL. Deploy GuardOps (for example on a free Render web service) before adding the webhook, or use GuardOps by pasting failed logs on **Fix builds**. Locally you can use **Run Test Event** on **Automatic alerts**.
 
 ## Does the GitHub App replace the token?
 

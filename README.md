@@ -51,11 +51,11 @@ New to GuardOps? The [Getting started guide](docs/GETTING_STARTED.md) walks thro
 The public portal runs in **safe demo mode** (`FIXTURE_MODE=true`). It uses sample incidents and never touches a real repository, so anyone can click through the whole flow without risk.
 
 1. **Open the site.** Go to [https://guardops-yaksha04.onrender.com](https://guardops-yaksha04.onrender.com). On the light-grey landing page, click **Create Account** (choose **New user**, pick a username and a password of at least 8 characters). Returning users choose **Existing user** on [Sign in](https://guardops-yaksha04.onrender.com/signin). The free Render disk is ephemeral, so accounts created there can disappear after a redeploy or restart.
-2. **Look at Overview** (`/app/overview`). You see results, quick actions, and recent triage activity.
-3. **Diagnose a failure** on **Incident Triage** (`/app/triage`). Pick a sample incident or paste any failed CI log, then run the diagnosis. GuardOps shows the root cause with the log line it came from, the proposed patch, and the secret-scrubbing and injection checks.
+2. **Look at Overview** (`/app/overview`). Fixes waiting for your approval appear first. Click **Review fix** to review one, or **Fix a build** to start a new triage. Open **Help** for the getting-started checklist and **Details** for statistics.
+3. **Diagnose a failure** on **Fix builds** (`/app/triage`). Pick a sample incident or paste any failed CI log, then run the diagnosis. GuardOps shows the root cause with the log line it came from, the proposed patch, and the secret-scrubbing and injection checks.
 4. **Check the proof.** Look for the Pre-PR Verification result, `Before: FAIL -> After: PASS`. That means the fix was applied and tested in an isolated sandbox.
 5. **Approve or Reject.** Click **Approve** to open a Draft PR (in demo mode this is a simulated draft), or **Reject** to record the decision with no PR.
-6. **Explore the rest.** Send a test webhook on **CI & Webhooks**, change safety rules on **Policies & Guardrails**, preview the Slack approval card on **Integrations & Slack**, and export the audit log from **Team, BYOK & Audit**.
+6. **Explore the rest.** Send a test webhook on **Automatic alerts**, change safety rules on **Safety rules**, preview the Slack approval card on **Connections**, and export the audit log from **Team & history**.
 
 To see a *real* Draft PR that GuardOps opened after approval, look at [guardops-sandbox-demo Draft PR #2](https://github.com/yaksha04/guardops-sandbox-demo/pull/2) and [Draft PR #1](https://github.com/yaksha04/guardops-sandbox-demo/pull/1).
 
@@ -67,12 +67,12 @@ After sign-in, a sidebar takes you to six pages. The landing page and sign-in sc
 
 | Page | URL | What you do there |
 | --- | --- | --- |
-| **Overview** | [`/app/overview`](https://guardops-yaksha04.onrender.com/app/overview) | See health and results (fix acceptance rate, fix-held rate, average MTTR, spend), quick actions, and recent activity. |
-| **Incident Triage** | [`/app/triage`](https://guardops-yaksha04.onrender.com/app/triage) | A 3-step flow: pick a sample or paste a log, read what GuardOps found with the verification proof, then approve or reject. |
-| **CI & Webhooks** | [`/app/webhooks`](https://guardops-yaksha04.onrender.com/app/webhooks) | See received webhook events and fire test events from GitHub Actions, GitLab CI, Sentry, or Alertmanager. |
-| **Policies & Guardrails** | [`/app/policies`](https://guardops-yaksha04.onrender.com/app/policies) | Set protected branches and files, minimum confidence, budget cap, circuit breaker, and flaky-test quarantine. |
-| **Integrations & Slack** | [`/app/integrations`](https://guardops-yaksha04.onrender.com/app/integrations) | Connect the GitHub App and Slack, and preview the interactive Slack Approve/Reject card. |
-| **Team, BYOK & Audit** | [`/app/workspace`](https://guardops-yaksha04.onrender.com/app/workspace) | Manage workspaces and roles (`owner` / `approver` / `viewer`), store your own encrypted model key (BYOK), and export the audit log as CSV or JSON. |
+| **Overview** | [`/app/overview`](https://guardops-yaksha04.onrender.com/app/overview) | Review fixes waiting for approval, start a new triage with **Fix a build**, and see recent builds. **Help** contains the getting-started checklist; **Details** contains statistics. |
+| **Fix builds** | [`/app/triage`](https://guardops-yaksha04.onrender.com/app/triage) | A 3-step flow: pick a sample or paste a log, read what GuardOps found with the verification proof, then approve or reject. |
+| **Automatic alerts** | [`/app/webhooks`](https://guardops-yaksha04.onrender.com/app/webhooks) | See received webhook events and fire test events from GitHub Actions, GitLab CI, Sentry, or Alertmanager. |
+| **Safety rules** | [`/app/policies`](https://guardops-yaksha04.onrender.com/app/policies) | Set protected branches and files, minimum confidence, budget cap, circuit breaker, and flaky-test quarantine. |
+| **Connections** | [`/app/integrations`](https://guardops-yaksha04.onrender.com/app/integrations) | Connect the GitHub App and Slack, and preview the interactive Slack Approve/Reject card. |
+| **Team & history** | [`/app/workspace`](https://guardops-yaksha04.onrender.com/app/workspace) | Manage workspaces and roles (`owner` / `approver` / `viewer`), store your own encrypted model key (BYOK), and export the audit log as CSV or JSON. |
 
 ---
 
@@ -258,7 +258,7 @@ GITHUB_WEBHOOK_SECRET=   # a random string you choose
 LLM_API_KEY=             # optional: free Groq key; empty uses the offline heuristic actor
 ```
 
-The **Integrations & Slack** page also shows a GitHub App manifest and install link (settings `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`). Keep `GITHUB_TOKEN` set for real Draft PRs. Full steps, including token permissions and why GitHub cannot send webhooks to localhost: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md#part-3-connect-guardops-to-your-own-repository).
+The **Connections** page also shows a GitHub App manifest and install link (settings `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`). Keep `GITHUB_TOKEN` set for real Draft PRs. Full steps, including token permissions and why GitHub cannot send webhooks to localhost: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md#part-3-connect-guardops-to-your-own-repository).
 
 ### 3. Connect the GitHub webhook
 

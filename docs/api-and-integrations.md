@@ -215,4 +215,4 @@ These routes were added with the cost guardrails, flaky test detector, ROI metri
 | `POST /api/webhooks/gitlab` | `X-Gitlab-Token` equals `GITLAB_WEBHOOK_TOKEN` | GitLab pipeline JSON | Normalized event, triaged and held for approval | 401 invalid token; 503 token not configured |
 | `POST /api/webhooks/sentry` | Sentry signature with `SENTRY_WEBHOOK_SECRET` | Sentry issue alert JSON | Normalized event, triaged and held for approval | 401 invalid signature; 503 secret not configured |
 | `POST /api/webhooks/alertmanager` | Alertmanager secret with `ALERTMANAGER_WEBHOOK_SECRET` | Prometheus Alertmanager JSON | Normalized event, triaged and held for approval | 401 invalid secret; 503 secret not configured |
-| `POST /api/webhooks/multi/simulate` | Session, CSRF | `csrf`, `source` (`gitlab`, `sentry`, or `alertmanager`) | Simulated delivery shown on the CI & Webhooks page | 401, 400 |
+| `POST /api/webhooks/multi/simulate` | Session, CSRF | `csrf`, `source` (`gitlab`, `sentry`, or `alertmanager`) | Simulated delivery shown on the Automatic alerts page | 401, 400 |
