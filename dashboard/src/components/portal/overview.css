@@ -173,3 +173,16 @@
 @media (max-width: 1000px) {
   .ops.polished .ops-sidebar-foot:has(.ops-status.bad) { display: flex; padding: 8px 0 0; }
 }
+
+@media (min-width: 641px) {
+  .ops .v2-history-row .v2-status { width: 156px; flex: 0 0 156px; }
+}
+@media (max-width: 640px) {
+  .ops.polished .ops-nav {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; gap: 4px;
+  }
+  .ops.polished .ops-nav-item {
+    justify-content: center; padding: 7px 4px; gap: 5px; font-size: .74rem; white-space: normal; text-align: center;
+  }
+  .ops.polished .ops-nav-item .ui-icon { display: none; }
+}
