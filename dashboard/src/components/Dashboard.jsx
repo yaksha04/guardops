@@ -35,12 +35,12 @@ const EMPTY_FORM = {
 };
 
 export const PAGES = [
-  { id: "overview", label: "Overview", hint: "Health, results and shortcuts" },
-  { id: "triage", label: "Incident Triage", hint: "Diagnose, verify, approve" },
-  { id: "webhooks", label: "CI & Webhooks", hint: "Auto-trigger on failed CI" },
-  { id: "policies", label: "Policies & Guardrails", hint: "Safety rules and limits" },
-  { id: "integrations", label: "Integrations & Slack", hint: "GitHub App and Slack" },
-  { id: "workspace", label: "Team, BYOK & Audit", hint: "Roles, keys and exports" },
+  { id: "overview", label: "Overview" },
+  { id: "triage", label: "Fix builds" },
+  { id: "webhooks", label: "Automatic alerts" },
+  { id: "policies", label: "Safety rules" },
+  { id: "integrations", label: "Connections" },
+  { id: "workspace", label: "Team & history" },
 ];
 
 function pageFromLocation() {
@@ -290,7 +290,6 @@ export default function Dashboard({ session, onLogout, onHome }) {
           </div>
         </div>
         <nav className="ops-nav" aria-label="Portal pages" onKeyDown={onNavKeyDown}>
-          <p className="ops-nav-label">Pages</p>
           {PAGES.map((item) => (
             <button
               key={item.id}
@@ -300,14 +299,13 @@ export default function Dashboard({ session, onLogout, onHome }) {
               onClick={() => navigate(item.id)}
             >
               <span className="nav-title">{item.label}</span>
-              <span className="nav-hint">{item.hint}</span>
             </button>
           ))}
         </nav>
         <div className="ops-sidebar-foot">
           <span className={`ops-status ${opaUp ? "good" : "bad"}`}>
             <span className="ops-dot" aria-hidden="true" />
-            Policy engine {health?.opa || "checking"}
+            {opaUp ? "Safety checks on" : health ? "Safety checks unavailable" : "Checking safety status…"}
           </span>
           {workspaceName ? <span className="muted">Workspace: {workspaceName}</span> : null}
         </div>
@@ -319,10 +317,9 @@ export default function Dashboard({ session, onLogout, onHome }) {
             <span>GuardOps</span>
             <span className="sep">/</span>
             <strong>{current.label}</strong>
-            <span className="crumb-path">/app/{current.id}</span>
           </div>
           <div className="ops-top-actions">
-            <span className={`ops-chip ${opaUp ? "good" : "bad"}`}>OPA {health?.opa || "checking"}</span>
+            <span className={`ops-chip ${opaUp ? "good" : "bad"}`}>{opaUp ? "Safety checks on" : health ? "Safety checks unavailable" : "Checking…"}</span>
             <span className="ops-chip user">{session.user}</span>
             {onHome ? (
               <button className="ops-btn" type="button" onClick={onHome}>Home</button>
