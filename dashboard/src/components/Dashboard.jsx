@@ -349,6 +349,10 @@ export default function Dashboard({ session, onLogout, onHome }) {
               activity={activity}
               onNavigate={navigate}
               onOpenTriage={(id) => loadTriageById(id)}
+              onStartTriage={() => {
+                setTriage(null);
+                navigate("triage");
+              }}
             />
           ) : null}
 
