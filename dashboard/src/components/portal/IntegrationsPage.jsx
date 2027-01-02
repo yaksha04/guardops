@@ -86,7 +86,7 @@ export default function IntegrationsPage({
         ) : (
           <div className="approval-box neutral">
             <p style={{ margin: 0 }}>Run a triage first, then come back here to approve or reject it from this Slack card.</p>
-            <div><button type="button" className="ops-btn primary" onClick={() => onNavigate("triage")}>Go to Incident Triage</button></div>
+            <div><button type="button" className="ops-btn primary" onClick={() => onNavigate("triage")}>Go to Fix builds</button></div>
           </div>
         )}
       </section>
