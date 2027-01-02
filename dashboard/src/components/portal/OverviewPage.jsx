@@ -66,6 +66,37 @@ function incidentIcon(item) {
   return "file";
 }
 
+function incidentDescription(item) {
+  if (item.injection_detected) return "The log contains instructions trying to control GuardOps.";
+  if (item.has_fix === false) return item.summary || "No automatic fix was proposed.";
+  const s = String(item.fix_summary || item.summary || "").trim();
+  if (!s) return "Open this incident to see details.";
+  const memory = s.match(/^Raise the container memory limit .* to (\d+(?:\.\d+)?\s*(?:Mi|Gi|MB|GB|M|G))\b/i);
+  if (memory) {
+    const value = memory[1].replace(/Mi$/, " MiB").replace(/Gi$/, " GiB");
+    return "Proposed fix: Increase memory limit to " + value;
+  }
+  const dep = s.match(/^Add ([a-zA-Z0-9_.@/-]{1,40}) to (requirements\.txt|package\.json)\b/);
+  if (dep) {
+    const file = dep[2] === "requirements.txt" ? "Python packages" : "JavaScript packages";
+    return "Proposed fix: Add " + dep[1] + " to the " + file;
+  }
+  const first = s.split(/(?<=[.!?])\s+/)[0];
+  return item.has_fix ? "Proposed fix: " + first : first;
+}
+
+function verificationLabel(item) {
+  if (item.verification === "passed") {
+    return {
+      label: item.tests_ran && item.sandbox_passed ? "Fix tested: passed" : "Fix checks: passed",
+      tone: "good",
+      icon: "check",
+    };
+  }
+  if (item.verification === "failed") return { label: "Fix checks: failed", tone: "bad", icon: "blocked" };
+  return { label: "Fix not checked yet", tone: "neutral", icon: "alert" };
+}
+
 function IncidentList({ items, onOpenTriage, priority = false }) {
   return (
     <ul className="v2-list">
@@ -78,7 +109,16 @@ function IncidentList({ items, onOpenTriage, priority = false }) {
             <span className={"v2-item-icon " + (priority ? "priority" : st.tone)}>
               <Icon name={incidentIcon(item)} size={20} />
             </span>
-            <span className="v2-item-name">{name}</span>
+            <span className="v3-item-copy">
+              <span className="v2-item-name">{name}</span>
+              <span className="v3-description">{incidentDescription(item)}</span>
+              {priority ? (
+                <span className={"v2-status v3-verification " + verificationLabel(item).tone}>
+                  <Icon name={verificationLabel(item).icon} size={15} />
+                  <span>{verificationLabel(item).label}</span>
+                </span>
+              ) : null}
+            </span>
           </>
         );
         return (
@@ -186,7 +226,10 @@ export default function OverviewPage({
       ) : null}
 
       <div className="page-head v2-head">
-        <h1>Overview</h1>
+        <div className="v3-heading">
+          <h1>Overview</h1>
+          <p>GuardOps finds why builds fail and suggests fixes for you to approve.</p>
+        </div>
         {recent.length ? (
           <button type="button" className={"ops-btn v2-start " + (priority.length ? "" : "primary")} onClick={start}>
             <Icon name="plus" size={18} /> Fix a build
