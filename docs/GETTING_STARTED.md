@@ -86,16 +86,16 @@ The portal opens on a landing page. Click **Sign in** (or **Create Account**).
 
 ## Part 2: Your first triage
 
-After sign-in you land on **Overview**. The **Getting started** panel there lists these steps and links to each page.
+After sign-in you land on **Overview**. Click **Fix a build** to start a new triage. The **Getting started** checklist is under **Help** at the bottom of Overview.
 
-1. Open **Incident Triage** in the sidebar.
+1. Open **Fix builds** in the sidebar.
 2. Under **Step 1**, pick a sample incident, for example **Missing Python dependency**, and run the diagnosis.
 3. Under **Step 2**, read the root cause and the log line it came from. Look for the Pre-PR Verification result **Before: FAIL -> After: PASS**. That means the proposed fix was applied and tested in an isolated sandbox.
 4. Under **Step 3**, click **Approve**. In demo mode GuardOps shows a *simulated* Draft PR (its link ends in `/pull/synthetic`). Click **Reject** instead to record the decision with no PR.
 
 You can also paste your own failed CI log in Step 1.
 
-Optional: on **CI & Webhooks**, click **Run Test Event** to see a failed build arrive automatically.
+Optional: on **Automatic alerts**, click **Run Test Event** to see a failed build arrive automatically.
 
 > **Using an AI model key?** If `LLM_API_KEY` is set (in `.env` or in your shell), GuardOps asks the hosted model instead of using the offline heuristic. The demo works without a key. See [FAQ](FAQ.md) if a hosted-model triage shows `After: FAIL`.
 
@@ -170,7 +170,7 @@ In your repository on GitHub, go to **Settings -> Webhooks -> Add webhook**:
 
 Save. GitHub sends a `ping`; the webhook's **Recent Deliveries** tab should show a 200 response. After that, only `workflow_run` events with action `completed` and conclusion `failure` start a triage. GuardOps diagnoses the failure and waits. It never opens a PR from a webhook alone.
 
-Without a webhook you can still use GuardOps by pasting a failed log on **Incident Triage**.
+Without a webhook you can still use GuardOps by pasting a failed log on **Fix builds**.
 
 ### 3.5 Slack approvals (optional)
 
@@ -180,11 +180,11 @@ Without a webhook you can still use GuardOps by pasting a failed log on **Incide
 4. Set on your GuardOps host: `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, and `SLACK_SIGNING_SECRET` (from **Basic Information**). For alerts only, `SLACK_WEBHOOK_URL` (an incoming webhook) is enough.
 5. If `SLACK_SIGNING_SECRET` is not set, Slack button clicks fail closed with HTTP 503.
 
-The **Integrations & Slack** page shows the same setup steps and a preview of the approval card.
+The **Connections** page shows the same setup steps and a preview of the approval card.
 
 ### 3.6 About the GitHub App buttons
 
-The **Integrations & Slack** page can show a GitHub App manifest and an install link (`GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`). The manifest asks for the same permissions as in 3.1. Today, real Draft PRs are opened with `GITHUB_TOKEN`, so set the token from 3.1 even if you install the app.
+The **Connections** page can show a GitHub App manifest and an install link (`GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`). The manifest asks for the same permissions as in 3.1. Today, real Draft PRs are opened with `GITHUB_TOKEN`, so set the token from 3.1 even if you install the app.
 
 ---
 
@@ -199,7 +199,7 @@ The **Integrations & Slack** page can show a GitHub App manifest and an install 
 | Approve in demo mode | A simulated Draft PR link ending in `/pull/synthetic` |
 | Approve in real-repo mode | A real **Draft** PR in your repository, on a branch named `guardops/<id>`. Nothing is merged. |
 | GitHub webhook **Recent Deliveries** | `ping` returns 200; a failed workflow run returns 202 `accepted` |
-| **CI & Webhooks** page | The delivery appears under **Received events** |
+| **Automatic alerts** page | The delivery appears under **Received events** |
 
 ## Part 5: Stop or turn off GuardOps
 

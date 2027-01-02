@@ -398,6 +398,10 @@ class TelemetryStore:
                     "has_draft_pr": bool(draft),
                     "injection_detected": bool(root.get("injection_detected")) or bool(payload.get("injection_rules")),
                     "verification": (payload.get("verification") or {}).get("status") or "",
+                    "fix_summary": (payload.get("remediation") or {}).get("summary") or "",
+                    "has_fix": bool((payload.get("remediation") or {}).get("patch_unified_diff")),
+                    "tests_ran": bool((payload.get("sandbox") or {}).get("tests_ran")),
+                    "sandbox_passed": bool((payload.get("sandbox") or {}).get("passed")),
                 }
             )
         return items

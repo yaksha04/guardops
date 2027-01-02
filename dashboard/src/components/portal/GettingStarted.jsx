@@ -48,9 +48,9 @@ export default function GettingStarted({ recent, onNavigate }) {
 
   const steps = [
     { done: true, text: "Sign in to GuardOps.", page: null },
-    { done: triaged, text: "Diagnose a sample incident or paste a failed CI log.", page: "triage", cta: "Open Incident Triage" },
+    { done: triaged, text: "Diagnose a sample incident or paste a failed CI log.", page: "triage", cta: "Fix builds" },
     { done: decided, text: "Check the proof (Before: FAIL -> After: PASS), then Approve or Reject.", page: "triage", cta: "Review a triage" },
-    { done: false, optional: true, text: "See a failed build arrive on its own with a test webhook.", page: "webhooks", cta: "Open CI & Webhooks" },
+    { done: false, optional: true, text: "See a failed build arrive on its own with a test webhook.", page: "webhooks", cta: "Automatic alerts" },
     { done: false, optional: true, text: "Connect your own repository to get real Draft PRs.", href: DOCS, cta: "Read the setup guide" },
   ];
 
