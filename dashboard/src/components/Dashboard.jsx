@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Icon from "./Icon.jsx";
 import {
   approveTriage,
   getActivity,
@@ -52,6 +53,17 @@ function pageFromLocation() {
 
 export default function Dashboard({ session, onLogout, onHome }) {
   const [csrf, setCsrf] = useState(session.csrf);
+  const accountRef = useRef(null);
+
+  useEffect(() => {
+    function closeAccount(event) {
+      if (accountRef.current?.open && !accountRef.current.contains(event.target)) {
+        accountRef.current.open = false;
+      }
+    }
+    document.addEventListener("pointerdown", closeAccount);
+    return () => document.removeEventListener("pointerdown", closeAccount);
+  }, []);
   const [page, setPage] = useState(pageFromLocation);
   const [samples, setSamples] = useState([]);
   const [activity, setActivity] = useState([]);
@@ -279,14 +291,13 @@ export default function Dashboard({ session, onLogout, onHome }) {
   const slackBusy = busy === "slack-approve" || busy === "slack-reject";
 
   return (
-    <div className="ops">
+    <div className="ops polished">
       <a className="ops-skip-link" href="#ops-content">Skip to main content</a>
       <aside className="ops-sidebar">
         <div className="ops-brand">
           <span className="ops-brand-mark" aria-hidden="true">G</span>
           <div>
             <strong>GuardOps</strong>
-            <span>CI failure fixes, safely</span>
           </div>
         </div>
         <nav className="ops-nav" aria-label="Portal pages" onKeyDown={onNavKeyDown}>
@@ -298,6 +309,7 @@ export default function Dashboard({ session, onLogout, onHome }) {
               aria-current={page === item.id ? "page" : undefined}
               onClick={() => navigate(item.id)}
             >
+              <Icon name={item.id} />
               <span className="nav-title">{item.label}</span>
             </button>
           ))}
@@ -307,25 +319,38 @@ export default function Dashboard({ session, onLogout, onHome }) {
             <span className="ops-dot" aria-hidden="true" />
             {opaUp ? "Safety checks on" : health ? "Safety checks unavailable" : "Checking safety status…"}
           </span>
-          {workspaceName ? <span className="muted">Workspace: {workspaceName}</span> : null}
         </div>
       </aside>
 
       <div className="ops-main">
         <header className="ops-topbar">
           <div className="ops-crumbs">
-            <span>GuardOps</span>
-            <span className="sep">/</span>
-            <strong>{current.label}</strong>
+            <span className="v2-top-context">{page === "overview" ? workspaceName : current.label}</span>
           </div>
           <div className="ops-top-actions">
-            <span className={`ops-chip ${opaUp ? "good" : "bad"}`}>{opaUp ? "Safety checks on" : health ? "Safety checks unavailable" : "Checking…"}</span>
-            <span className="ops-chip user">{session.user}</span>
-            {onHome ? (
-              <button className="ops-btn" type="button" onClick={onHome}>Home</button>
+            {page !== "overview" && health && !opaUp ? (
+              <span className="ops-chip bad">Safety checks unavailable</span>
             ) : null}
-            <button className="ops-btn" type="button" onClick={refreshSide}>Refresh</button>
-            <button className="ops-btn slate" type="button" onClick={signOut}>Sign out</button>
+            <button className="v2-icon-btn" type="button" onClick={refreshSide} aria-label="Refresh" title="Refresh">
+              <Icon name="refresh" />
+            </button>
+            <details className="v2-account" ref={accountRef}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && accountRef.current) {
+                  accountRef.current.open = false;
+                  accountRef.current.querySelector("summary")?.focus();
+                }
+              }}>
+              <summary aria-label={"Account: " + session.user} title={session.user}>
+                <span className="v2-avatar" aria-hidden="true">{String(session.user || "U").slice(0, 1).toUpperCase()}</span>
+                <Icon name="down" size={14} />
+              </summary>
+              <div className="v2-account-menu">
+                <div className="v2-account-user">{session.user}</div>
+                {onHome ? <button type="button" onClick={onHome}>Home</button> : null}
+                <button type="button" onClick={signOut}>Sign out</button>
+              </div>
+            </details>
           </div>
         </header>
 
