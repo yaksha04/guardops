@@ -1,4 +1,5 @@
 import GettingStarted from "./GettingStarted.jsx";
+import Icon from "../Icon.jsx";
 import "./overview.css";
 
 function fmtTime(value) {
@@ -8,54 +9,102 @@ function fmtTime(value) {
   return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+function fmtDate(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function undecided(item) {
+  return !item.decision && !item.has_draft_pr && !item.injection_detected;
+}
+
+function readyForApproval(item) {
+  return undecided(item) && item.verification === "passed";
+}
+
 function triageStatus(item) {
-  if (item.decision === "rejected") return { label: "Rejected", tone: "bad" };
-  if (item.has_draft_pr || item.decision === "approved") return { label: "Draft PR opened", tone: "good" };
-  if (item.injection_detected) return { label: "Blocked for safety", tone: "bad" };
-  if (item.verification === "passed") return { label: "Needs your approval", tone: "warn" };
-  return { label: "Needs review", tone: "warn" };
+  if (item.decision === "rejected") return { label: "Rejected", tone: "neutral", icon: "blocked" };
+  if (item.has_draft_pr || item.decision === "approved") return { label: "Draft PR", tone: "good", icon: "check" };
+  if (item.injection_detected) return { label: "Blocked for safety", tone: "bad", icon: "policies" };
+  if (readyForApproval(item)) return { label: "Needs approval", tone: "warn", icon: "alert" };
+  return { label: "Needs review", tone: "warn", icon: "alert" };
 }
 
 const CATEGORY_LABELS = {
-  kubernetes: "Kubernetes problem",
-  docker: "Docker problem",
-  github_actions: "GitHub Actions problem",
-  dependency: "Dependency problem",
-  config: "Configuration problem",
-  permissions: "Permission problem",
-  resource: "Resource problem",
-  test: "Test failure",
-  unknown: "Unidentified build problem",
+  kubernetes: "Kubernetes error",
+  docker: "Docker error",
+  github_actions: "GitHub Actions error",
+  dependency: "Missing package",
+  config: "Configuration error",
+  permissions: "Permission denied",
+  resource: "Resource limit",
+  test: "Failed test",
+  unknown: "Failed build",
 };
 
-const FLOW = [
-  { title: "Failed build", note: "Add the error log" },
-  { title: "Diagnose", note: "Find the cause" },
-  { title: "Verify fix", note: "Test the fix safely" },
-  { title: "Approve", note: "You decide" },
-  { title: "Draft PR", note: "Nothing is merged" },
-];
+function incidentName(item) {
+  if (item.injection_detected) return "Unsafe build log";
+  const s = String(item.summary || "");
+  if (/\bOOM(?:Killed)?\b|out of memory|memory limit/i.test(s)) return "Out of memory";
+  if (item.category === "dependency") {
+    const match = s.match(/^Add ([a-zA-Z0-9_.@/-]{1,32}) to (?:requirements\.txt|package\.json)/);
+    return match ? "Missing package: " + match[1] : "Missing package";
+  }
+  if (/disk (?:is )?full|no space left/i.test(s)) return "Disk full";
+  if (item.category === "config" && /tab/i.test(s)) return "YAML indentation error";
+  if (item.category === "github_actions" && /checkout/i.test(s)) return "Checkout step error";
+  if (/imagepullbackoff|failed to pull|pull.*image/i.test(s)) return "Image download failed";
+  return CATEGORY_LABELS[item.category] || item.category || "Failed build";
+}
 
-function IncidentList({ items, onOpenTriage }) {
+function incidentIcon(item) {
+  if (item.injection_detected) return "policies";
+  if (/\bOOM(?:Killed)?\b|out of memory|memory limit/i.test(item.summary || "")) return "memory";
+  if (item.category === "dependency" || item.category === "docker") return "package";
+  return "file";
+}
+
+function IncidentList({ items, onOpenTriage, priority = false }) {
   return (
-    <ul className="activity-list">
+    <ul className="v2-list">
       {items.map((item) => {
         const st = triageStatus(item);
-        const title = item.injection_detected
-          ? "Unsafe instructions in log"
-          : CATEGORY_LABELS[item.category] || item.category || "Failed build";
-        const detail = [item.summary || "No summary", item.branch].filter(Boolean).join(" · ");
+        const name = incidentName(item);
+        const detail = [item.summary, item.repo, item.branch, fmtTime(item.created_at)].filter(Boolean).join(" · ");
+        const content = (
+          <>
+            <span className={"v2-item-icon " + (priority ? "priority" : st.tone)}>
+              <Icon name={incidentIcon(item)} size={20} />
+            </span>
+            <span className="v2-item-name">{name}</span>
+          </>
+        );
         return (
           <li key={item.id}>
-            <button type="button" className="activity-row simple-incident" onClick={() => onOpenTriage(item.id)}>
-              <span className="activity-main simple-incident-main">
-                <span className="activity-title">{title}</span>
-                <span className="activity-detail" title={detail}>{item.summary || "No summary"}</span>
-              </span>
-              <span className={"pill " + st.tone}>{st.label}</span>
-              <span className="activity-time">{fmtTime(item.created_at)}</span>
-              <span className="simple-chevron" aria-hidden="true">›</span>
-            </button>
+            {priority ? (
+              <div className="v2-row v2-priority-row">
+                <button type="button" className="v2-item-open" onClick={() => onOpenTriage(item.id)} title={detail}>
+                  {content}
+                </button>
+                <button type="button" className="ops-btn primary v2-review" onClick={() => onOpenTriage(item.id)}
+                  aria-label={(readyForApproval(item) ? "Review fix: " : "Review: ") + name}>
+                  {readyForApproval(item) ? "Review fix" : "Review"}
+                  <Icon name="arrow" size={16} />
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="v2-row v2-history-row" onClick={() => onOpenTriage(item.id)} title={detail}>
+                {content}
+                <span className={"v2-status " + st.tone}>
+                  <Icon name={st.icon} size={15} />
+                  <span>{st.label}</span>
+                </span>
+                <span className="v2-date">{fmtDate(item.created_at)}</span>
+                <Icon name="chevron" size={16} className="v2-chevron" />
+              </button>
+            )}
           </li>
         );
       })}
@@ -78,15 +127,19 @@ export default function OverviewPage({
   const freeOnly = guardStatus?.settings?.enforce_free_tier_only;
   const spend = roi ? Number(roi.total_cost_usd || 0) : 0;
   const breakerOpen = Boolean(guardStatus?.circuit_breaker_open);
-  const waiting = recent.filter(
-    (item) => !item.decision && !item.has_draft_pr && !item.injection_detected && item.verification === "passed",
-  ).length;
-  const stats = [
-    { label: "Builds checked", value: roi ? roi.total_triages : "—" },
-    { label: recent.length >= 12 ? "Need approval (latest 12)" : "Need your approval", value: waiting },
-    { label: "Approved fixes", value: roi ? roi.approved_count : "—" },
+  const waiting = recent.filter(readyForApproval).length;
+  const priority = [
+    ...recent.filter(readyForApproval),
+    ...recent.filter((item) => undecided(item) && !readyForApproval(item)),
   ];
+  const history = recent.filter((item) => !undecided(item));
+  const start = onStartTriage || (() => onNavigate("triage"));
   const details = [
+    {
+      label: "Builds checked",
+      value: roi ? roi.total_triages : "—",
+      note: roi ? roi.approved_count + " approved" : "—",
+    },
     {
       label: "Fix acceptance rate",
       value: roi ? roi.acceptance_rate_pct + "%" : "—",
@@ -118,79 +171,91 @@ export default function OverviewPage({
   const durations = activity.map((r) => r.triage_duration_sec).filter((v) => v != null).map(Number);
 
   return (
-    <div className="simple-overview">
+    <div className="simple-overview v2-overview">
       {((health && !opaUp) || breakerOpen || freeOnly === false) ? (
         <div className="simple-warnings" role="status">
-          {health && !opaUp ? <span className="pill bad">Safety checks unavailable — fixes cannot be approved</span> : null}
-          {breakerOpen ? <span className="pill bad">Checks paused — an owner must resume them in Safety rules</span> : null}
-          {freeOnly === false ? <span className="pill warn">Free-tier only setting is off</span> : null}
+          {health && !opaUp ? <div className="v2-warning bad"><Icon name="alert" /><span>Safety checks unavailable. You can't approve fixes right now.</span></div> : null}
+          {breakerOpen ? (
+            <div className="v2-warning bad">
+              <Icon name="alert" /><span>Checks are paused. An owner must resume them.</span>
+              <button type="button" onClick={() => onNavigate("policies")}>Safety rules</button>
+            </div>
+          ) : null}
+          {freeOnly === false ? <div className="v2-warning warn"><Icon name="alert" /><span>Free-tier protection is off. Usage may incur costs.</span></div> : null}
         </div>
       ) : null}
 
-      <section className="simple-hero" aria-labelledby="simple-title">
-        <div className="page-head simple-head">
-          <div>
-            <h1 id="simple-title">Fix failed builds</h1>
-            <p>GuardOps finds the problem and tests a fix. You decide what happens next.</p>
-          </div>
-          <button type="button" className="ops-btn primary big simple-primary" onClick={onStartTriage || (() => onNavigate("triage"))}>
-            Fix a failed build <span aria-hidden="true">→</span>
-          </button>
-        </div>
-        <ol className="simple-flow" aria-label="How GuardOps works">
-          {FLOW.map((step, i) => (
-            <li key={step.title}>
-              <span className="simple-step-num" aria-hidden="true">{i + 1}</span>
-              <span className="simple-step-text">
-                <strong>{step.title}</strong>
-                <span>{step.note}</span>
-              </span>
-              {i < FLOW.length - 1 ? <span className="simple-arrow" aria-hidden="true">→</span> : null}
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section className="simple-stats" aria-label="Summary" aria-busy={!roi}>
-        {stats.map((s) => (
-          <div className="simple-stat" key={s.label}>
-            <strong>{s.value}</strong>
-            <span>{s.label}</span>
-          </div>
-        ))}
-      </section>
-
-      <section className="ops-panel simple-recent" aria-labelledby="simple-recent-title">
-        <div className="simple-recent-head">
-          <h2 id="simple-recent-title">Recent incidents</h2>
-          <span className="muted">Select one to view details</span>
-        </div>
+      <div className="page-head v2-head">
+        <h1>Overview</h1>
         {recent.length ? (
-          <IncidentList items={recent.slice(0, 4)} onOpenTriage={onOpenTriage} />
-        ) : (
-          <div className="simple-empty">
-            <strong>No incidents yet</strong>
-            <p className="muted">Choose “Fix a failed build” to try an example or add your own error log.</p>
-          </div>
-        )}
-        {recent.length > 4 ? (
-          <details className="simple-earlier">
-            <summary>Show earlier incidents ({recent.length - 4})</summary>
-            <IncidentList items={recent.slice(4)} onOpenTriage={onOpenTriage} />
-          </details>
+          <button type="button" className={"ops-btn v2-start " + (priority.length ? "" : "primary")} onClick={start}>
+            <Icon name="plus" size={18} /> Fix a build
+          </button>
         ) : null}
-      </section>
+      </div>
+
+      {priority.length ? (
+        <section className="v2-section" aria-labelledby="v2-priority-title">
+          <div className="v2-section-head">
+            <h2 id="v2-priority-title">{waiting === priority.length ? "Needs your approval" : "Needs your attention"}</h2>
+            <span className="v2-count">{priority.length}</span>
+          </div>
+          <div className="v2-card v2-priority-card">
+            <IncidentList items={priority.slice(0, 3)} onOpenTriage={onOpenTriage} priority />
+            {priority.length > 3 ? (
+              <details className="v2-earlier">
+                <summary>Show {priority.length - 3} more</summary>
+                <IncidentList items={priority.slice(3)} onOpenTriage={onOpenTriage} priority />
+              </details>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {history.length ? (
+        <section className="v2-section" aria-labelledby="v2-history-title">
+          <div className="v2-section-head">
+            <h2 id="v2-history-title">Recent builds</h2>
+          </div>
+          <div className="v2-card">
+            <IncidentList items={history.slice(0, 4)} onOpenTriage={onOpenTriage} />
+            {history.length > 4 ? (
+              <details className="v2-earlier">
+                <summary>Show {history.length - 4} more</summary>
+                <IncidentList items={history.slice(4)} onOpenTriage={onOpenTriage} />
+              </details>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {!recent.length ? (
+        <section className="v2-card v2-empty">
+          <span className="v2-empty-icon"><Icon name="triage" size={30} /></span>
+          <h2>Fix your first failed build</h2>
+          <button type="button" className="ops-btn primary v2-start" onClick={start}>
+            <Icon name="plus" size={18} /> Fix a build
+          </button>
+        </section>
+      ) : null}
 
       <div className="simple-secondary">
         <details className="simple-disclosure">
-          <summary>Getting started guide</summary>
+          <summary><Icon name="help" size={16} /> Help</summary>
           <div className="simple-disclosure-body">
+            <ol className="v2-help-steps">
+              <li>Choose a failed build</li>
+              <li>GuardOps finds the cause</li>
+              <li>GuardOps tests a fix</li>
+              <li>You approve or reject it</li>
+              <li>Approval opens a draft PR; nothing is merged</li>
+            </ol>
             <GettingStarted recent={recent} onNavigate={onNavigate} />
           </div>
         </details>
 
         <details className="simple-disclosure">
-          <summary>More details and tools</summary>
+          <summary><Icon name="details" size={16} /> Details</summary>
           <div className="simple-disclosure-body">
             <div className="simple-detail-grid">
               {details.map((item) => (
