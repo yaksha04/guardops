@@ -75,7 +75,10 @@
 .ops.polished .v2-account-menu button:hover { background: #F4F4F5; }
 .ops.polished .ops-content:has(.v2-overview) { max-width: 1040px; margin: 0 auto; padding: 48px 56px 40px; align-content: start; }
 .ops .v2-overview { display: grid; gap: 36px; min-width: 0; }
-.ops .v2-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.ops .page-head.v2-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; }
+.ops .page-head.v2-head > h1 { grid-column: 1; grid-row: 1; }
+.ops .page-head.v2-head > .v2-start { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.ops .page-head.v2-head > .v3-intro { grid-column: 1; grid-row: 2; margin: 0; color: var(--ops-muted); font-size: .95rem; line-height: 1.5; }
 .ops .v2-head h1 { font-size: 2.15rem; line-height: 1.15; font-weight: 680; letter-spacing: -.04em; margin: 0; }
 .ops .v2-start, .ops .v2-review {
   min-height: 44px; padding: 10px 18px; border-radius: 10px; font-size: .9rem;
@@ -187,21 +190,17 @@
   .ops.polished .ops-nav-item .ui-icon { display: none; }
 }
 
-.ops .v3-heading { min-width: 0; }
-.ops .v2-head .v3-heading p { margin: 8px 0 0; color: var(--ops-muted); font-size: .95rem; line-height: 1.5; }
-.ops .v3-item-copy { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
-.ops .v3-item-copy .v2-item-name { flex: none; }
+.ops .v3-item-copy { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.ops .v3-item-copy .v2-item-name { flex: none; max-width: 100%; }
 .ops .v3-description {
-  display: block; color: var(--ops-muted); font-size: .86rem; font-weight: 400; line-height: 1.45;
+  display: block; max-width: 100%; color: var(--ops-muted); font-size: .86rem; font-weight: 400; line-height: 1.45;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.ops .v3-verification { margin-top: 5px; }
+.ops .v3-verification { margin: 5px 0 0; padding: 0; }
 @media (max-width: 640px) {
-  .ops .v2-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
-  .ops .v3-heading { display: contents; }
-  .ops .v3-heading h1 { grid-column: 1; grid-row: 1; align-self: center; }
-  .ops .v2-head .v3-heading p { grid-column: 1 / -1; grid-row: 2; margin: 0; font-size: .88rem; }
-  .ops .v2-head .v3-heading + .v2-start { grid-column: 2; grid-row: 1; }
+  .ops .page-head.v2-head > .v2-start { grid-row: 1; }
+  .ops .page-head.v2-head > .v3-intro { grid-column: 1 / -1; font-size: .88rem; }
   .ops .v3-description { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
   .ops .v3-item-copy { grid-column: 2; grid-row: 1; margin-bottom: 4px; }
+  .ops .v2-overview .v2-history-row .v2-status { grid-column: 2; grid-row: 2; }
 }

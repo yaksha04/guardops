@@ -67,22 +67,22 @@ function incidentIcon(item) {
 }
 
 function incidentDescription(item) {
-  if (item.injection_detected) return "The log contains instructions trying to control GuardOps.";
+  if (item.injection_detected) return "The build log tried to control GuardOps.";
   if (item.has_fix === false) return item.summary || "No automatic fix was proposed.";
   const s = String(item.fix_summary || item.summary || "").trim();
   if (!s) return "Open this incident to see details.";
   const memory = s.match(/^Raise the container memory limit .* to (\d+(?:\.\d+)?\s*(?:Mi|Gi|MB|GB|M|G))\b/i);
   if (memory) {
     const value = memory[1].replace(/Mi$/, " MiB").replace(/Gi$/, " GiB");
-    return "Proposed fix: Increase memory limit to " + value;
+    return "Increase memory limit to " + value;
   }
   const dep = s.match(/^Add ([a-zA-Z0-9_.@/-]{1,40}) to (requirements\.txt|package\.json)\b/);
   if (dep) {
-    const file = dep[2] === "requirements.txt" ? "Python packages" : "JavaScript packages";
-    return "Proposed fix: Add " + dep[1] + " to the " + file;
+    const file = dep[2];
+    return "Add " + dep[1] + " to " + file;
   }
   const first = s.split(/(?<=[.!?])\s+/)[0];
-  return item.has_fix ? "Proposed fix: " + first : first;
+  return item.has_fix ? "Fix: " + first : first;
 }
 
 function verificationLabel(item) {
@@ -226,15 +226,13 @@ export default function OverviewPage({
       ) : null}
 
       <div className="page-head v2-head">
-        <div className="v3-heading">
-          <h1>Overview</h1>
-          <p>GuardOps finds why builds fail and suggests fixes for you to approve.</p>
-        </div>
+        <h1>Overview</h1>
         {recent.length ? (
           <button type="button" className={"ops-btn v2-start " + (priority.length ? "" : "primary")} onClick={start}>
             <Icon name="plus" size={18} /> Fix a build
           </button>
         ) : null}
+        <p className="v3-intro">GuardOps finds why builds fail and suggests fixes for you to approve.</p>
       </div>
 
       {priority.length ? (
